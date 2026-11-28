@@ -10,14 +10,16 @@ Agentic Wear can update directly on a Wear OS watch without a Google Play develo
 The default release manifest URL is:
 
 ```text
-https://github.com/Bughunter-Geek/agentic-wear/releases/latest/download/update.json
+https://raw.githubusercontent.com/Bughunter-Geek/agentic-wear/ota-alpha/update.json
 ```
+
+The app falls back to the same file through the GitHub contents API. Publish the release assets first, then advance `update.json` on the `ota-alpha` branch.
 
 Override it at build time with `AGENTIC_WEAR_UPDATE_MANIFEST_URL` if the public repository changes.
 
 ## Prepare a release
 
-Create the local macOS release identity once:
+For a brand-new project identity, run this once. Maintainers preparing an update use the existing production key.
 
 ```bash
 ./scripts/setup-release-signing.sh
@@ -25,12 +27,12 @@ Create the local macOS release identity once:
 
 The keystore is stored under `~/Library/Application Support/Agentic Wear/` and its generated password in macOS Keychain. It is never tracked or printed. Back up both before public release: Android accepts an update only when it is signed by the installed app's trusted key.
 
-CI and non-macOS maintainers can configure all four `ANDROID_RELEASE_*` values instead. Then increment both app version values and run:
+For Beta 1, prepare the public-only Watch package from the same source checkout as the Mac package. On macOS the signer can use the existing Keychain entry or a private password file supplied to `--signing-password-file`.
 
-```bash
-AGENTIC_WEAR_VERSION_CODE=2 \
-AGENTIC_WEAR_VERSION_NAME=0.1.1 \
-./scripts/prepare-release.sh
+```sh
+./scripts/prepare-release.sh --version-code 394 --version-name 2.0.0-beta.1
+npm --prefix bridge ci
+python3 scripts/package-mac-companion.py --watch-version 2.0.0-beta.1 --watch-version-code 394 --out dist/mac
 ```
 
 The script refuses unsigned APKs and writes:
@@ -38,14 +40,7 @@ The script refuses unsigned APKs and writes:
 - `dist/agentic-wear.apk`
 - `dist/update.json`
 
-After reviewing those files, an authorized maintainer can publish them explicitly:
-
-```bash
-gh release create v0.1.1 \
-  dist/agentic-wear.apk \
-  dist/update.json \
-  --generate-notes
-```
+The matching Git tag is `v2.0.0-beta.1`. Compare the APK and ZIP against their checksums and review the setup notes before approving distribution.
 
 Publishing is deliberately not part of the preparation script, so a local build can never become public accidentally.
 

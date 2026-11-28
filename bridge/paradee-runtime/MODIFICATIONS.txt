@@ -1,0 +1,14 @@
+Agentic Wear adapts Paradee (Apache 2.0) for local Mac synthesis and encrypted streaming to the paired Watch.
+
+paradee_tts.py is Paradee's paradee/tts.py at revision af5ca1a17daad860d1aea60510d93d8dbd1d7b6f with one change:
+the import `from huggingface_hub import hf_hub_download` is replaced by a function that raises, so the runtime cannot
+download anything and does not need huggingface_hub. The model is always loaded from local files whose SHA-256 is
+checked first. The model weights (onnx/paradee_int8.onnx) and config.json are the unmodified release files.
+
+Added by Agentic Wear: speech_text.py (text clean-up and sentence pieces), stream.py (framed PCM output), and the
+installer. The released Python package and model are otherwise unchanged.
+
+Resident worker (16 November 2026): stream.py shares model loading/PCM generation with worker.py.
+worker.py preloads the same model, language setup and eSpeak fallback, then accepts bounded local
+JSON-line pull commands. It keeps one active generator, no disk audio, no request history or idle synthesis.
+Model weights, voice, phonemization and 200-character sentence splitting remain unchanged.

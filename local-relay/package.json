@@ -1,0 +1,14 @@
+{
+  "name": "agentic-wear-local-relay",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "init": "node server.mjs init",
+    "start": "node server.mjs start",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": { "workerd": "1.20260828.1" },
+  "devDependencies": { "ws": "8.21.3" }
+}

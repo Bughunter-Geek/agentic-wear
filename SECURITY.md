@@ -2,20 +2,20 @@
 
 ## Supported version
 
-Only the latest commit on `main` is supported before the first tagged release.
+When reporting an issue, include the exact public release and companion version you used. The 2.0 preview is being prepared.
 
 ## Reporting a vulnerability
 
-Please use GitHub’s private security-advisory flow instead of opening a public issue. Do not include production credentials, private prompts, session titles, or decrypted relay payloads in a report.
+GitHub’s private vulnerability-reporting button is currently disabled for this repository. If you need to report a security problem, open a [contact request](https://github.com/Bughunter-Geek/agentic-wear/issues) saying only “I need a private way to report a security issue.” Wait for a private contact before sharing details. Please keep credentials, conversations and screenshots out of the public issue. Once the private reporting button is enabled, use **Security → Report a vulnerability** directly.
 
 ## Trust boundaries
 
 - The Wear OS app and bridge mutually authenticate their public keys with proofs derived from the locally generated one-time code. Neither endpoint persists the peer key until its proof verifies.
 - The macOS bridge stores its private key and relay credential in Keychain. Its OpenAI key stays in the local environment.
 - The relay authenticates both endpoints but is not trusted with content. Payloads use P-256 ECDH, HKDF-SHA-256, and AES-256-GCM with route metadata as authenticated additional data.
-- The relay operator can observe timing, ciphertext sizes, pair identifiers, and a Firebase Installation ID. It cannot decrypt session names, prompts, transcripts, or alerts without compromising an endpoint.
-- Firebase receives only an installation target and an `inbox.ready` wake message.
-- OpenAI receives audio only when GPT Transcribe is selected.
+- The relay operator can observe connection metadata, timing, ciphertext sizes, pair identifiers and a push registration target. Session names, prompts, transcripts and alerts stay encrypted between the paired endpoints.
+- Firebase receives the target and wake routing information. Small wake messages can include the encrypted envelope.
+- Live Codex and ChatGPT voice calls send microphone audio to the provider. Hosted transcription also sends recordings to its provider when selected. Ordinary cloud companion calls can write completed user speech into the chosen chat. See [Privacy](PRIVACY.md).
 
 The bridge generates each eight-character pairing code locally. PBKDF2-HMAC-SHA-256 derives a 256-bit authenticator, and role-separated HMAC proofs bind the pairing ID plus both endpoint public keys. The relay sees the derived pairing ID and proofs, but not the code. This is a deliberately compact human-entered secret rather than a formal PAKE; keep it private during its ten-minute, one-use lifetime.
 
@@ -25,7 +25,11 @@ Bridge-to-watch messages expire after 24 hours and are capped at 100 per pairing
 
 ## Approval safety
 
-Existing desktop/iPhone-controlled sessions are alert-only. The watch can approve or decline only requests for a thread created by that paired watch bridge. Unknown or stale approval IDs fail closed.
+Approval controls default to alert-only. If enabled, Watch users can inspect approval details (exact command, directory, rationale, and scope) and grant or deny requests directly from the watch. Approvals are strictly bounded to threads created by or paired with that watch bridge. Unknown or stale approval IDs fail closed.
+
+## If a paired Watch is lost
+
+On the paired Mac, the companion’s `revoke-device` command shows the pairing it would revoke and asks for an explicit confirmation. The recommended bundled local relay implements this recovery route. The separate Cloudflare Worker source in this checkout lacks it. Revocation stops subsequent authenticated requests for that pairing. It cannot erase content already on the Watch or undo work already sent to a provider.
 
 ## Deployment checklist
 
@@ -36,8 +40,9 @@ Existing desktop/iPhone-controlled sessions are alert-only. The watch can approv
 - Run the repository’s checks plus a secret scanner before every public push.
 - Treat protocol-v1 pairing records as retired; upgrading requires an explicit fresh pairing with protocol v2.
 
-## Alpha 1 approval containment and deferred availability issues
+## Availability and containment status
 
-The matching Mac companion 0.3.15 keeps all currently rendered approval requests alert-only, including watch-created threads. Registration and response gates reject Watch grants until complete concrete authority can be displayed. Existing ownership/authentication checks remain. Review and decide in Codex.
-
-The single-pass source audit also found bounded-scope availability risks from a malicious configured relay flooding the local queue and from large Unicode histories exceeding the native byte cap. Those are recorded for Alpha1.1, not represented as fixed here. No arbitrary execution/plaintext disclosure was demonstrated; audit coverage is partial.
+The 2.0 release includes mitigations for the prior security audit findings:
+1. **Relay queue bounding:** Inbound bridge queue limits reject excessive bursts from an untrusted or misconfigured relay to prevent memory exhaustion.
+2. **Unicode history framing:** Chat history streaming enforces chunked byte limits to prevent exceeding native messaging channel capacities.
+3. **Approval authority presentation:** Full concrete authority displays with scope gating before permission grants are enabled.

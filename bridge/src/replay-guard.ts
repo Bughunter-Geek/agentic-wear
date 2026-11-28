@@ -7,11 +7,15 @@ const RETENTION_MS = 24 * 60 * 60 * 1_000;
 const MAX_FUTURE_SKEW_MS = 5 * 60 * 1_000;
 const MALFORMED_CLAIM_RETENTION_MS = RETENTION_MS + MAX_FUTURE_SKEW_MS;
 const PRUNE_INTERVAL_MS = 60 * 60 * 1_000;
-const DEFAULT_MAX_CLAIMS = 10_000;
+// Normal Watch refresh and delivery checks can exceed 10,000 envelopes within
+// the 24-hour replay window. Keep a hard bound with room for that workload.
+const DEFAULT_MAX_CLAIMS = 100_000;
 
 export class ReplayGuard {
   private nextPruneAt = 0;
   private claimCount = 0;
+  private earliestExpiryAt = Number.POSITIVE_INFINITY;
+  private claimTail: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly directory = replayDirectory(),
@@ -20,10 +24,19 @@ export class ReplayGuard {
     if (!Number.isInteger(maxClaims) || maxClaims < 1) throw new Error("Replay ledger capacity must be positive");
   }
 
-  async claim(messageId: string, sentAt: number, now = Date.now()): Promise<boolean> {
+  claim(messageId: string, sentAt: number, now = Date.now()): Promise<boolean> {
+    // Background status checks can claim alongside a new inbound envelope.
+    // Serialize this instance's count/prune/create operations so neither can
+    // overshoot the bound or forget a claim while pruning.
+    const operation = this.claimTail.then(() => this.claimOnce(messageId, sentAt, now));
+    this.claimTail = operation.then(() => undefined, () => undefined);
+    return operation;
+  }
+
+  private async claimOnce(messageId: string, sentAt: number, now: number): Promise<boolean> {
     await mkdir(this.directory, { recursive: true, mode: 0o700 });
     await chmod(this.directory, 0o700);
-    if (now >= this.nextPruneAt) {
+    if (now >= this.nextPruneAt || (this.claimCount >= this.maxClaims && now >= this.earliestExpiryAt)) {
       this.claimCount = await this.prune(now);
       this.nextPruneAt = now + PRUNE_INTERVAL_MS;
     }
@@ -46,8 +59,9 @@ export class ReplayGuard {
       throw error;
     }
     this.claimCount += 1;
+    const expiresAt = Math.max(now, sentAt) + RETENTION_MS;
+    this.earliestExpiryAt = Math.min(this.earliestExpiryAt, expiresAt);
     try {
-      const expiresAt = Math.max(now, sentAt) + RETENTION_MS;
       await handle.writeFile(`${expiresAt}\n`, { encoding: "utf8" });
       await handle.sync();
       return true;
@@ -59,6 +73,7 @@ export class ReplayGuard {
   private async prune(now: number): Promise<number> {
     const entries = await readdir(this.directory, { withFileTypes: true });
     let retained = 0;
+    let earliestExpiryAt = Number.POSITIVE_INFINITY;
     for (const entry of entries) {
       if (!entry.isFile()) continue;
       const path = join(this.directory, entry.name);
@@ -87,8 +102,10 @@ export class ReplayGuard {
         });
       } else {
         retained += 1;
+        earliestExpiryAt = Math.min(earliestExpiryAt, expiresAt);
       }
     }
+    this.earliestExpiryAt = earliestExpiryAt;
     return retained;
   }
 }

@@ -1,3 +1,5 @@
+import { boundedInboxBatch } from "./inbox-batch";
+import { privateUpdateSchema, privateApkDigest, PRIVATE_CHUNK_BYTES, PRIVATE_CHUNKS_PER_PUT, testerUpdateStoragePrefix, type PrivateUpdate, type TesterTrack } from "./private-update";
 import { DurableObject } from "cloudflare:workers";
 import { bridgeControlSchema, wireEnvelopeSchema, type WireEnvelope } from "./schemas";
 import { secureEqual, sha256Hex } from "./crypto";
@@ -50,6 +52,76 @@ export class PairRelay extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => this.migrate());
+  }
+
+  async publishPrivateUpdate(credential: string, input: PrivateUpdate, bytes: ArrayBuffer, track: TesterTrack = "private"): Promise<void> {
+    await this.authorize("bridge", credential, true);
+    const prefix = testerUpdateStoragePrefix(track);
+    const manifest = privateUpdateSchema.parse(input);
+    if (manifest.updateTrack !== track)
+      throw new PairRelayError("Tester update track mismatch", 400);
+    const now = Date.now();
+    if (manifest.expiresAt <= now || manifest.expiresAt > now + 72 * 60 * 60 * 1000)
+      throw new PairRelayError("Private update expiry must be within 72 hours", 400);
+    if (bytes.byteLength !== manifest.apkSize || await privateApkDigest(bytes) !== manifest.sha256)
+      throw new PairRelayError("Private APK integrity mismatch", 400);
+    await this.ctx.storage.transaction(async tx => {
+      const previous = await tx.get<PrivateUpdate>(`${prefix}:manifest`);
+      // Android replacements share one application ID: codes increase across BOTH tracks.
+      const lastCode = await tx.get<number>("private-update:last-code") ?? 0;
+      if (manifest.versionCode <= lastCode) throw new PairRelayError("Private version must increase", 409);
+      if (previous) await tx.delete(Array.from({ length: Math.ceil(previous.apkSize / PRIVATE_CHUNK_BYTES) }, (_, i) => `${prefix}:chunk:${i}`));
+      // Same transaction (all-or-nothing), but each put carries at most PRIVATE_CHUNKS_PER_PUT chunks.
+      const total = Math.ceil(bytes.byteLength / PRIVATE_CHUNK_BYTES);
+      for (let first = 0; first < total; first += PRIVATE_CHUNKS_PER_PUT) {
+        const entries: Record<string, ArrayBuffer> = {};
+        for (let i = first; i < Math.min(total, first + PRIVATE_CHUNKS_PER_PUT); i++)
+          entries[`${prefix}:chunk:${i}`] = bytes.slice(i * PRIVATE_CHUNK_BYTES, (i + 1) * PRIVATE_CHUNK_BYTES);
+        await tx.put(entries);
+      }
+      await tx.put(`${prefix}:manifest`, manifest);
+      await tx.put("private-update:last-code", manifest.versionCode);
+    });
+  }
+  async privateUpdateManifest(credential: string, track: TesterTrack = "private"): Promise<PrivateUpdate | null> {
+    await this.authorize("watch", credential, true);
+    const manifest = await this.ctx.storage.get<PrivateUpdate>(`${testerUpdateStoragePrefix(track)}:manifest`);
+    // Do not advertise legacy/unknown-capability payloads such as the mistaken
+    // public-only 124 publication after this guard is activated.
+    return manifest?.testerCapable === true && manifest.updateTrack === track && manifest.expiresAt > Date.now() ? manifest : null;
+  }
+  async privateUpdateApk(credential: string, digest: string, track: TesterTrack = "private"): Promise<ArrayBuffer | null> {
+    const prefix = testerUpdateStoragePrefix(track);
+    const manifest = await this.privateUpdateManifest(credential, track);
+    if (!manifest || digest !== manifest.sha256) return null;
+    const result = new Uint8Array(manifest.apkSize);
+    for (let i = 0, offset = 0; offset < result.byteLength; i++, offset += PRIVATE_CHUNK_BYTES) {
+      const chunk = await this.ctx.storage.get<ArrayBuffer>(`${prefix}:chunk:${i}`);
+      if (!chunk) return null;
+      result.set(new Uint8Array(chunk), offset);
+    }
+    return result.buffer;
+  }
+  async revokePrivateUpdate(credential: string, track: TesterTrack = "private"): Promise<void> {
+    await this.authorize("bridge", credential, true);
+    const prefix = testerUpdateStoragePrefix(track);
+    await this.ctx.storage.transaction(async tx => {
+      const previous = await tx.get<PrivateUpdate>(`${prefix}:manifest`);
+      if (previous) await tx.delete(Array.from({ length: Math.ceil(previous.apkSize / PRIVATE_CHUNK_BYTES) }, (_, i) => `${prefix}:chunk:${i}`));
+      await tx.delete(`${prefix}:manifest`);
+    });
+  }
+
+  async revokeDevice(credential: string): Promise<void> {
+    await this.authorize("bridge", credential, true);
+    // Retain the paired row so the same identifier cannot be paired a second time.
+    this.ctx.storage.transactionSync(() => {
+      this.ctx.storage.sql.exec("UPDATE pair_meta SET bridge_auth_hash = '', watch_auth_hash = '', fcm_installation_id = NULL, watch_proof = NULL, bridge_proof = NULL");
+      this.ctx.storage.sql.exec("DELETE FROM inbox");
+    });
+    for (const socket of this.ctx.getWebSockets()) {
+      try { socket.close(1008, "Pairing revoked"); } catch { /* connection already closed */ }
+    }
   }
 
   async initializePair(input: InitializePairInput): Promise<boolean> {
@@ -139,19 +211,35 @@ export class PairRelay extends DurableObject<Env> {
 
   async enqueueToWatch(bridgeCredential: string, envelope: WireEnvelope): Promise<EnqueueResult> {
     const meta = await this.authorize("bridge", bridgeCredential, true);
+    // Direction-specific limit: Watch-bound envelopes must fit one response.
+    // Watch-to-bridge audio keeps its existing larger allowance.
+    try { boundedInboxBatch([envelope]); }
+    catch { throw new PairRelayError("Message exceeds Watch inbox limit; reduce the payload", 413); }
     const expiresAt = Date.now() + this.inboxTtlMs();
-    this.deleteExpiredMessages();
-    this.ctx.storage.sql.exec(
-      "INSERT OR IGNORE INTO inbox (message_id, sent_at, expires_at, envelope) VALUES (?, ?, ?, ?)",
-      envelope.messageId,
-      envelope.sentAt,
-      expiresAt,
-      JSON.stringify(envelope),
-    );
-    const inserted = this.ctx.storage.sql.exec<{ changed: number }>("SELECT changes() AS changed").one().changed > 0;
-    this.ctx.storage.sql.exec(
-      "DELETE FROM inbox WHERE message_id IN (SELECT message_id FROM inbox ORDER BY sent_at DESC LIMIT -1 OFFSET 100)",
-    );
+    const inserted = this.ctx.storage.transactionSync(() => {
+      this.deleteExpiredMessages();
+      this.ctx.storage.sql.exec(
+        "INSERT OR IGNORE INTO inbox (message_id, sent_at, expires_at, envelope) VALUES (?, ?, ?, ?)",
+        envelope.messageId,
+        envelope.sentAt,
+        expiresAt,
+        JSON.stringify(envelope),
+      );
+      const changed = this.ctx.storage.sql.exec<{ changed: number }>("SELECT changes() AS changed").one().changed > 0;
+      if (changed) {
+        const { pending } = this.ctx.storage.sql.exec<{ pending: number }>("SELECT pending FROM inbox_queue_state WHERE singleton = 1").one();
+        if (pending > 100) {
+          // The sent_at index orders ties by rowid. The former DESC/OFFSET trim
+          // kept newest rowids; remove only the indexed oldest excess rows.
+          this.ctx.storage.sql.exec(
+            "DELETE FROM inbox WHERE rowid IN (SELECT rowid FROM inbox INDEXED BY inbox_sent_at_idx ORDER BY sent_at ASC, rowid ASC LIMIT ?)",
+            pending - 100,
+          );
+        }
+      }
+      return changed;
+    });
+    // Duplicates still purge expiry and keep the original cleanup scheduling.
     await this.scheduleNextCleanup();
     return { fcmInstallationId: meta.fcm_installation_id, inserted };
   }
@@ -159,9 +247,11 @@ export class PairRelay extends DurableObject<Env> {
   async fetchInbox(watchCredential: string): Promise<WireEnvelope[]> {
     await this.authorize("watch", watchCredential, true);
     this.deleteExpiredMessages();
-    return this.ctx.storage.sql.exec<InboxRow>(
-      "SELECT message_id, envelope FROM inbox ORDER BY sent_at ASC LIMIT 50",
+    const messages = this.ctx.storage.sql.exec<InboxRow>(
+      "SELECT message_id, envelope FROM inbox ORDER BY sent_at ASC, rowid ASC LIMIT 50",
     ).toArray().map((row) => wireEnvelopeSchema.parse(JSON.parse(row.envelope)));
+    try { return boundedInboxBatch(messages); }
+    catch { throw new PairRelayError("A queued message exceeds the Watch limit; it has been retained for recovery", 409); }
   }
 
   async acknowledge(watchCredential: string, messageIds: string[]): Promise<number> {
@@ -274,6 +364,7 @@ export class PairRelay extends DurableObject<Env> {
         envelope TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS inbox_expiry_idx ON inbox(expires_at);
+      CREATE INDEX IF NOT EXISTS inbox_sent_at_idx ON inbox(sent_at);
       INSERT OR IGNORE INTO _sql_schema_migrations (id) VALUES (1);
     `);
     const columns = new Set(
@@ -285,6 +376,28 @@ export class PairRelay extends DurableObject<Env> {
     if (!columns.has("watch_proof")) this.ctx.storage.sql.exec("ALTER TABLE pair_meta ADD COLUMN watch_proof TEXT");
     if (!columns.has("bridge_proof")) this.ctx.storage.sql.exec("ALTER TABLE pair_meta ADD COLUMN bridge_proof TEXT");
     this.ctx.storage.sql.exec("INSERT OR IGNORE INTO _sql_schema_migrations (id) VALUES (2)");
+    // Bootstrap once from existing rows; later constructors read only the marker.
+    // Triggers also cover expiry, ACK, pairing reset and migration-import SQL.
+    if (!this.ctx.storage.sql.exec("SELECT id FROM _sql_schema_migrations WHERE id = 3").toArray().length) {
+      this.ctx.storage.transactionSync(() => {
+        this.ctx.storage.sql.exec(`
+          CREATE TABLE inbox_queue_state (
+            singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+            pending INTEGER NOT NULL CHECK (pending >= 0)
+          );
+        `);
+        this.ctx.storage.sql.exec("INSERT INTO inbox_queue_state SELECT 1, COUNT(*) FROM inbox");
+        this.ctx.storage.sql.exec(`
+          CREATE TRIGGER inbox_queue_insert_count AFTER INSERT ON inbox BEGIN
+            UPDATE inbox_queue_state SET pending = pending + 1 WHERE singleton = 1;
+          END;
+          CREATE TRIGGER inbox_queue_delete_count AFTER DELETE ON inbox BEGIN
+            UPDATE inbox_queue_state SET pending = pending - 1 WHERE singleton = 1;
+          END;
+          INSERT INTO _sql_schema_migrations (id) VALUES (3);
+        `);
+      });
+    }
   }
 
   private meta(): MetaRow | null {

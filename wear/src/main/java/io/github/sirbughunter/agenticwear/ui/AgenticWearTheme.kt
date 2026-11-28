@@ -1,6 +1,9 @@
 package io.github.sirbughunter.agenticwear.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.Color
 import androidx.wear.compose.material3.MaterialTheme
 
@@ -17,5 +20,7 @@ val Coral = Color(0xFFFF6F86)
 
 @Composable
 fun AgenticWearTheme(content: @Composable () -> Unit) {
-    MaterialTheme(content = content)
+    val scope = rememberCoroutineScope()
+    val clock = remember(scope) { GridSecondsClock(scope) }
+    CompositionLocalProvider(LocalGridSecondsClock provides clock) { MaterialTheme(content = content) }
 }

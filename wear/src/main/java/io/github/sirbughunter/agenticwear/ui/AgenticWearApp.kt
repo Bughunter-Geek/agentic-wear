@@ -1,149 +1,286 @@
-@file:Suppress("LongMethod")
-
 package io.github.sirbughunter.agenticwear.ui
 
+import io.github.sirbughunter.agenticwear.BuildConfig
+import io.github.sirbughunter.agenticwear.data.showsEditStage
+import io.github.sirbughunter.agenticwear.data.EditStage
+import io.github.sirbughunter.agenticwear.data.EditModelStatus
+import android.content.Context
+import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.wear.compose.foundation.hierarchicalFocusGroup
+import androidx.wear.compose.foundation.LocalScreenIsActive
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.wear.compose.foundation.requestFocusOnHierarchyActive
-import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
-import androidx.wear.compose.foundation.rotary.rotaryScrollable
-import io.github.sirbughunter.agenticwear.BuildConfig
-import io.github.sirbughunter.agenticwear.model.AgentAlert
-import io.github.sirbughunter.agenticwear.model.AlertKind
-import io.github.sirbughunter.agenticwear.model.ApprovalMode
+import androidx.wear.compose.material3.Icon
+import androidx.wear.compose.material3.Text
+import io.github.sirbughunter.agenticwear.data.AppPreferences
+import io.github.sirbughunter.agenticwear.model.AgentSession
+import io.github.sirbughunter.agenticwear.live.LiveVoiceActivity
+import io.github.sirbughunter.agenticwear.live.LiveVoiceColour
+import io.github.sirbughunter.agenticwear.live.LiveVoiceService
+import io.github.sirbughunter.agenticwear.live.LiveVoiceState
+import io.github.sirbughunter.agenticwear.voice.VoiceLoopPhase
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import io.github.sirbughunter.agenticwear.voice.voiceLoopLabel
 import io.github.sirbughunter.agenticwear.model.SessionStatus
 import io.github.sirbughunter.agenticwear.model.TranscriptionEngine
 import io.github.sirbughunter.agenticwear.update.UpdateStage
 import io.github.sirbughunter.agenticwear.update.UpdateUiState
-import java.text.DateFormat
-import java.util.Date
-import androidx.wear.compose.material3.Text
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-private val AgenticEaseOut = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
-private val SurfaceShape = RoundedCornerShape(24.dp)
+internal val AwEase = CubicBezierEasing(0.22f, 0.9f, 0.25f, 1f)
+
+/** Opens the live call screen; [autoConnect] starts the call immediately. */
+internal fun Context.openLiveCall(autoConnect: Boolean) {
+    if (autoConnect) io.github.sirbughunter.agenticwear.live.DotVoicePreparation.openingCall()
+    startActivity(Intent(this, LiveVoiceActivity::class.java).putExtra(LiveVoiceActivity.EXTRA_AUTO_CONNECT, autoConnect))
+    // Cross-fade instead of sliding, so a selected Dot appears to stay in place. API 34+ sets this in the activity itself.
+    @Suppress("DEPRECATION")
+    if (android.os.Build.VERSION.SDK_INT < 34) (this as? android.app.Activity)?.overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+}
+
+internal fun LiveVoiceState.callActive(): Boolean = phase in setOf("creating", "connecting", "live", "reconnecting")
+
+internal fun LiveVoiceState.orbMode(): OrbMode = when {
+    phase in setOf("creating", "connecting") -> OrbMode.Connecting
+    phase == "reconnecting" -> OrbMode.Reconnecting
+    phase != "live" -> OrbMode.Idle
+    audioSuspended -> OrbMode.Muted
+    approvalId != null -> OrbMode.Approval
+    outputLevel > 0.01f || mediaActivity == "speaking" -> OrbMode.Speaking
+    muted -> OrbMode.Muted
+    inputLevel > 0.01f || mediaActivity == "listening" -> OrbMode.Listening
+    taskPhase in setOf("handoff", "working") || mediaActivity == "thinking" -> OrbMode.Thinking
+    else -> OrbMode.Listening
+}
 
 @Composable
 fun AgenticWearApp(
     viewModel: AgenticWearViewModel,
-    onPushToTalkStart: () -> Unit,
-    onPushToTalkEnd: () -> Unit,
-    onOpenInstallPermission: () -> Unit,
+    onPushToTalk: () -> Unit,
     pairingCodePrefill: String = "",
 ) {
+    // Static local: ambient flips a few times a day, and everything animated has to re-evaluate anyway.
+    val ambientManager = androidx.wear.compose.foundation.LocalAmbientModeManager.current
+    val ambient = ambientManager?.currentAmbientMode is androidx.wear.compose.foundation.AmbientMode.Ambient
+    LaunchedEffect(ambient) { viewModel.setAmbient(ambient) }
+    CompositionLocalProvider(LocalMotionPaused provides ambient) {
+        WithTextSize { AgenticWearAppContent(viewModel, onPushToTalk, pairingCodePrefill) }
+    }
+}
+
+@Composable
+private fun AgenticWearAppContent(
+    viewModel: AgenticWearViewModel,
+    onPushToTalk: () -> Unit,
+    pairingCodePrefill: String,
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(Color(0xFF211B3A), Ink, Color.Black),
-                    center = Offset(210f, 80f),
-                    radius = 520f,
-                ),
-            ),
+    val live by LiveVoiceService.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val preferences = remember { AppPreferences(context) }
+    LaunchedEffect(state.screen, state.selectedThreadId) {
+        if (!state.demo && state.isPaired && state.screen in setOf(WearScreen.HOME, WearScreen.CHAT)) {
+            state.selectedThreadId?.let { io.github.sirbughunter.agenticwear.live.DotVoicePreparation.open(context, it) }
+        } else io.github.sirbughunter.agenticwear.live.DotVoicePreparation.cancel()
+    }
+    // Every Talk action uses full-duplex voice. Cloud calls delegate Watch media
+    // to their own browser client; dictation remains a separate explicit action.
+    val startVoice: () -> Unit = {
+        // T3 Code chats are read and answered with text; calls stay with Codex, cloud chats and the Dot.
+        // Home and the reply choice offer no call for them, so this guard is only a backstop. A running call is always reachable.
+        if (live.callActive()) context.openLiveCall(autoConnect = false)
+        else if (state.selectedSession?.source == "t3") viewModel.callsUnavailableForT3()
+        else context.openLiveCall(autoConnect = true)
+    }
+    // A selected Dot tints every orb in its own colour.
+    val selectedIsDot = state.selectedSession?.source == "dot" || state.selectedThreadId?.startsWith("dot:") == true
+    val orbPalette = remember(state.screen, selectedIsDot, AwTheme.theme, AwTheme.orbMatchesTheme) {
+        if (selectedIsDot) DotAvatar.fromLabel(preferences.dotAvatar).orbPalette()
+        else appOrbPalette(preferences)
+    }
+
+    var navigation by rememberSaveable(stateSaver = listSaver<ScreenNavigation, String>(
+        save = { it.path.map(WearScreen::name) },
+        restore = { ScreenNavigation(it.map(WearScreen::valueOf)) },
+    )) { mutableStateOf(ScreenNavigation(listOf(state.screen))) }
+    val changelog = rememberChangelogBrowseState()
+    var pendingSwipeFrom by remember { mutableStateOf<WearScreen?>(null) }
+    // Update before composing children: AnimatedContent receives an immutable destination,
+    // so an outgoing screen never picks up the incoming screen's parent or Back action.
+    val chipBounds = remember { ChipBounds() }
+    var chipHero by remember { mutableStateOf<GrowOrigin?>(null) }
+    var privacyMaskOverlayActive by remember { mutableStateOf(false) }
+    var feedbackCaptureArmed by remember { mutableStateOf(false) }
+    // Unsent feedback stays on the Watch, across restarts, until it is posted or discarded.
+    val feedbackDrafts = remember(state.feedbackPairingBinding) { FeedbackDraftStore(context.applicationContext, state.feedbackPairingBinding) }
+    val feedbackScope = rememberCoroutineScope()
+    var feedbackAttachment by remember(feedbackDrafts) { mutableStateOf<CapturedWatchMedia?>(null) }
+    var feedbackAttachmentScreen by remember(feedbackDrafts) { mutableStateOf<String?>(null) }
+    var feedbackNoteDraft by remember(feedbackDrafts) { mutableStateOf("") }
+    var feedbackLeavePrompt by remember(feedbackDrafts) { mutableStateOf(false) }
+    LaunchedEffect(feedbackDrafts) {
+        val (note, capture) = withContext(Dispatchers.IO) { feedbackDrafts.note to feedbackDrafts.restoreCapture() }
+        if (feedbackNoteDraft.isEmpty()) feedbackNoteDraft = note
+        if (feedbackAttachment == null && capture != null) {
+            feedbackAttachment = capture.first
+            feedbackAttachmentScreen = capture.second
+        }
+    }
+    fun setFeedbackNote(text: String) {
+        feedbackNoteDraft = text
+        feedbackDrafts.note = text
+    }
+    fun setFeedbackCapture(media: CapturedWatchMedia?, screen: String?) {
+        feedbackAttachment = null
+        feedbackAttachmentScreen = null
+        feedbackScope.launch {
+            val kept = withContext(Dispatchers.IO) {
+                if (media == null) {
+                    feedbackDrafts.clearCapture()
+                    null
+                } else {
+                    // If storage fails, the capture still works for this session from the cache.
+                    runCatching { feedbackDrafts.adopt(media, screen) }.getOrDefault(media)
+                }
+            }
+            feedbackAttachment = kept
+            feedbackAttachmentScreen = screen.takeIf { kept != null }
+        }
+    }
+    val feedbackUnsent = hasUnsentFeedback(feedbackNoteDraft, feedbackAttachment != null)
+    if (navigation.screen != state.screen) {
+        val from = navigation.screen
+        val draft = state.transcript
+        navigation = navigation.moveTo(state.screen, swiped = pendingSwipeFrom == navigation.screen,
+            composerDone = draft == null || state.sendingDraft?.requestId == draft.requestId)
+        val heroMotion = !navigation.fromSwipe && !LocalMotionPaused.current && android.animation.ValueAnimator.areAnimatorsEnabled()
+        chipHero = when {
+            !heroMotion -> null
+            // Home's chip: the chat grows out of it and folds back into it.
+            setOf(from, navigation.screen) == setOf(WearScreen.HOME, WearScreen.CHAT) -> chipBounds.rect?.let { GrowOrigin(it) }
+            // A chat-list row: the chat grows out of the tapped row (going back slides it away instead).
+            from == WearScreen.SESSIONS && navigation.screen == WearScreen.CHAT ->
+                chipBounds.row?.takeIf { it.first == state.selectedThreadId }?.let { GrowOrigin(it.second, corner = 22.dp, fromRow = true) }
+            else -> null
+        }
+        chipBounds.row = null   // A tap's origin serves only the opening it started.
+        pendingSwipeFrom = null
+    }
+    val activityNavigation = remember(state.selectedThreadId) { ChatActivityNavigation() }
+    LaunchedEffect(state.screen) { if (state.screen != WearScreen.CHAT) activityNavigation.close() }
+    val clockAvailable = chatClockAvailable(live.callActive())
+    val selectedActivityChat = state.chat?.takeIf { it.threadId == state.selectedThreadId || (state.selectedThreadId == null && state.sendingDraft == null) }
+    val clockSubmissions = remember(state.submittedTurns, state.sendingDraft, state.selectedThreadId, selectedActivityChat) {
+        chatSubmissions(state)
+    }
+    val clockMessages = remember(selectedActivityChat, clockSubmissions) {
+        if (clockSubmissions.isEmpty()) selectedActivityChat?.messages.orEmpty()
+        else io.github.sirbughunter.agenticwear.model.submittedChatMessages(selectedActivityChat, clockSubmissions)
+    }
+    val clockWorking = state.screen == WearScreen.CHAT && clockAvailable &&
+        chatWorkingPresentation(state, clockMessages, io.github.sirbughunter.agenticwear.model.currentSubmission(selectedActivityChat, clockSubmissions),
+            chatStatusObservation(state)).showWorking
+    fun goBack(destination: ScreenNavigation) {
+        if (destination.screen == WearScreen.CHAT && activityNavigation.target != null) {
+            activityNavigation.close()
+            return
+        }
+        when (destination.screen) {
+            WearScreen.HOME, WearScreen.PAIR -> Unit
+            WearScreen.TRANSCRIPT -> viewModel.leaveDraftReview()
+            WearScreen.REPLY -> viewModel.cancelReplyFromChat()
+            WearScreen.SETTINGS_FEEDBACK ->
+                if (feedbackUnsent) feedbackLeavePrompt = true else viewModel.navigate(destination.parent)
+            else -> viewModel.navigate(destination.parent)
+        }
+    }
+    val voiceActive = state.recording || state.transcribing
+    BackHandler(enabled = state.screen !in setOf(WearScreen.HOME, WearScreen.PAIR) && !voiceActive) {
+        goBack(navigation)
+    }
+    val motionPaused = LocalMotionPaused.current || !android.animation.ValueAnimator.areAnimatorsEnabled()
+
+    val round = androidx.compose.ui.platform.LocalConfiguration.current.isScreenRound
+    Box(Modifier.fillMaxSize().background(Aw.Bg)) { CompositionLocalProvider(
+        LocalChipBounds provides chipBounds,
+        LocalPrivacyMask provides privacyMaskOverlayActive,
     ) {
-        AnimatedContent(
-            targetState = state.screen,
-            transitionSpec = {
-                val enter: EnterTransition = fadeIn(tween(180, easing = AgenticEaseOut)) +
-                    scaleIn(tween(180, easing = AgenticEaseOut), initialScale = 0.96f)
-                val exit: ExitTransition = fadeOut(tween(140, easing = AgenticEaseOut)) +
-                    scaleOut(tween(140, easing = AgenticEaseOut), targetScale = 0.98f)
-                enter togetherWith exit
-            },
-            label = "screen transition",
-        ) { screen ->
+        val screenContent: @Composable (WearScreen, Boolean) -> Unit = { screen, isBackground ->
             when (screen) {
                 WearScreen.HOME -> HomeScreen(
                     state = state,
-                    onPushToTalkStart = onPushToTalkStart,
-                    onPushToTalkEnd = onPushToTalkEnd,
-                    onSessions = { viewModel.navigate(WearScreen.SESSIONS) },
-                    onSettings = { viewModel.navigate(WearScreen.SETTINGS) },
-                    onAlert = { viewModel.navigate(WearScreen.ALERT) },
+                    live = live,
+                    palette = orbPalette,
+                    onTalk = startVoice,
+                    onDictate = onPushToTalk,
+                    onOpenTarget = { if (state.selectedSession == null) viewModel.navigate(WearScreen.SESSIONS) else viewModel.openSelectedChat() },
+                    onChats = { viewModel.navigate(WearScreen.SESSIONS) },
+                    onActivity = { viewModel.navigate(WearScreen.ACTIVITY) },
+                    onUpdate = viewModel::onUpdateAction,
+                    onDismissError = viewModel::dismissHomeError,
+                    onAcknowledgeUnconfirmed = viewModel::acknowledgeHomeUnconfirmed,
                 )
                 WearScreen.PAIR -> PairScreen(
                     relayDefault = state.relayUrl,
@@ -155,989 +292,1042 @@ fun AgenticWearApp(
                 WearScreen.SESSIONS -> SessionsScreen(
                     state = state,
                     onBack = { viewModel.navigate(WearScreen.HOME) },
-                    onSelect = viewModel::selectSession,
+                    onSelect = viewModel::openSession,
+                    onRefresh = viewModel::refreshInbox,
+                    onSettings = { viewModel.navigate(WearScreen.SETTINGS) },
+                    onActivity = { viewModel.navigate(WearScreen.ACTIVITY) },
+                    palette = orbPalette,
+                )
+                WearScreen.ACTIVITY -> ActivityScreen(
+                    update = state.appUpdate,
+                    onUpdate = viewModel::onUpdateAction,
+                    onOpen = { alert -> viewModel.openAlert(alert.eventId, readOnly = true) },
                 )
                 WearScreen.TRANSCRIPT -> TranscriptScreen(
                     state = state,
-                    onBack = viewModel::retryTranscript,
+                    onBack = viewModel::leaveDraftReview,
                     onTextChanged = viewModel::updateTranscript,
                     onSend = viewModel::submitTranscript,
+                    onSendSaved = viewModel::submitSavedDraftAfterConfirmation,
+                    onRevise = { if (viewModel.reviseTranscript()) onPushToTalk() },
+                    onOriginal = viewModel::restoreOriginal,
+                    onUndo = viewModel::undoTranscript,
                     onRetry = viewModel::retryTranscript,
+                    onModel = viewModel::setModel,
+                    onEffort = viewModel::setReasoningEffort,
+                    onFastMode = viewModel::setFastMode,
+                    onCloudModel = viewModel::setCloudModel,
+                    onCloudEffort = viewModel::setCloudEffort,
+                    onUseBrowserSettings = viewModel::useBrowserSettings,
+                    onT3Choice = viewModel::setT3NewChat,
+                    onT3PermissionMode = viewModel::setT3PermissionMode,
+                    onApprovalMode = viewModel::setApprovalMode,
+                    onRefreshSessions = viewModel::refreshSessionsForRecovery,
+                    onStartNewSession = viewModel::startNewSessionForRecovery,
+                )
+                WearScreen.REPLY -> ReplyChoiceScreen(
+                    title = state.chat?.title ?: state.selectedSession?.title.orEmpty(),
+                    talkAvailable = state.selectedSession?.source != "t3",
+                    onTalk = {
+                        viewModel.cancelReplyFromChat()
+                        startVoice()
+                    },
+                    onDictate = {
+                        viewModel.replyWithVoiceFromChat()
+                        onPushToTalk()
+                    },
+                    onType = viewModel::replyWithTextFromChat,
+                )
+                WearScreen.CHAT -> ChatScreen(
+                    state = state,
+                    onReply = viewModel::replyFromChat,
+                    onRetry = viewModel::retryChat,
+                    onReviewFailed = viewModel::reviewFailedChatMessage,
+                    onReviewUnconfirmed = viewModel::reviewUnconfirmedChatMessage,
+                    onDismissSubmission = viewModel::dismissSubmission,
+                    onDismissNotice = viewModel::dismissSendNotice,
+                    onReviewSavedDraft = viewModel::reviewSavedBrowserDraft,
+                    onReviewLocalDraft = viewModel::reviewParkedLocalDraft,
+                    onReadAloud = viewModel::readAloud,
+                    loadImage = viewModel::loadChatImage,
+                    loadVideo = viewModel::loadChatVideo,
+                    onToggleReadAloud = viewModel::toggleReadAloudPause,
+                    onStopReadAloud = viewModel::stopReadAloud,
+                    readAloudPlayback = viewModel.readAloudPlayback.collectAsState(),
+                    readAloudControls = ReadAloudControls(
+                        speed = state.readAloudSpeed,
+                        setSpeed = viewModel::setReadAloudSpeed,
+                        volume = state.readAloudVolume,
+                        setVolume = { vol -> viewModel.setReadAloudVolume(vol, preview = state.speakingMessageId == null) },
+                        stopPreview = viewModel::stopReadAloudPreview,
+                        showVolumeButtons = state.showReadAloudVolumeButtons,
+                        mediaVolume = viewModel::readAloudMediaVolume,
+                    ),
+                    onRateMessage = viewModel::rateChatMessage,
+                    onPermissionResponse = viewModel::respondToChatPermission,
+                    palette = orbPalette,
+                    onAnswerQuestion = viewModel::answerQuestion,
+                    onReplyToQuestion = viewModel::replyToQuestionFromChat,
+                    activityNavigation = if (isBackground) remember { ChatActivityNavigation() } else activityNavigation,
+                    clockActivityVisible = clockAvailable,
                 )
                 WearScreen.ALERT -> AlertScreen(
                     alert = state.latestAlert,
+                    readOnly = state.alertReadOnly,
                     approvalMode = state.approvalMode,
                     pending = state.pending,
                     onBack = { viewModel.navigate(WearScreen.HOME) },
-                    onApprove = { viewModel.respondToApproval(true) },
-                    onDecline = { viewModel.respondToApproval(false) },
+                    onApprove = { viewModel.respondToApproval(true, state.latestAlert?.approvalId) },
+                    onDecline = { viewModel.respondToApproval(false, state.latestAlert?.approvalId) },
+                    onOpenChat = viewModel::openSession,
                 )
-                WearScreen.SETTINGS -> SettingsScreen(
+                WearScreen.SETTINGS_CHANGELOG -> ChangelogScreen(
+                    versionLabel = displayVersionLabel(BuildConfig.VERSION_NAME),
+                    isPaired = state.isPaired && !state.demo,
+                    browse = changelog,
+                    isSwipeBackground = isBackground,
+                    onOpenRelease = { release ->
+                        changelog.selectedRelease = release.label
+                        viewModel.navigate(WearScreen.SETTINGS_CHANGELOG_RELEASE)
+                    },
+                    onOpenFeedback = { viewModel.navigate(WearScreen.SETTINGS_FEEDBACK) },
+                )
+                WearScreen.SETTINGS_CHANGELOG_RELEASE -> ChangelogReleaseScreen(
+                    releaseLabel = changelog.selectedRelease,
+                    isPaired = state.isPaired && !state.demo,
+                    onBack = { viewModel.navigate(WearScreen.SETTINGS_CHANGELOG) },
+                )
+                WearScreen.SETTINGS, WearScreen.SETTINGS_APPEARANCE, WearScreen.SETTINGS_VOICE, WearScreen.SETTINGS_ALERTS,
+                WearScreen.SETTINGS_DOT, WearScreen.SETTINGS_UPDATES, WearScreen.SETTINGS_FEEDBACK, WearScreen.SETTINGS_ABOUT -> SettingsScreen(
                     state = state,
-                    onBack = { viewModel.navigate(WearScreen.HOME) },
+                    page = screen,
+                    onOpenPage = viewModel::navigate,
                     onEngine = viewModel::setTranscriptionEngine,
                     onApprovalMode = viewModel::setApprovalMode,
+                    onCollapseUpdates = viewModel::setCollapseUpdates,
+                    onPrivateTestUpdates = viewModel::setPrivateTestUpdates,
+                    onPopSound = viewModel::setPopSoundEnabled,
+                    onReadRepliesAloud = viewModel::setReadRepliesAloud,
+                    onShowReadAloudVolumeButtons = viewModel::setShowReadAloudVolumeButtons,
+                    onReadTurnUpdates = viewModel::setReadTurnUpdates,
+                    onPolishDictation = viewModel::setPolishDictation,
+                    onWatchCaptureEnabled = viewModel::setWatchCaptureEnabled,
+                    onWatchCapturePrivacyMask = viewModel::setWatchCapturePrivacyMask,
+                    onWatchCaptureFallbackThread = viewModel::setWatchCaptureDefaultThread,
+                    feedbackNote = feedbackNoteDraft,
+                    onFeedbackNoteChanged = ::setFeedbackNote,
+                    feedbackAttachment = feedbackAttachment,
+                    feedbackAttachmentScreen = feedbackAttachmentScreen,
+                    onStartFeedbackCapture = {
+                        feedbackCaptureArmed = true
+                        val target = navigation.path.lastOrNull {
+                            it != WearScreen.SETTINGS && it !in SettingsPages && it != WearScreen.PAIR
+                        } ?: WearScreen.HOME
+                        viewModel.navigate(target)
+                    },
+                    onRemoveFeedbackAttachment = {
+                        feedbackAttachment?.cleanup()
+                        setFeedbackCapture(null, null)
+                    },
+                    onPrepareFeedbackVoiceNote = viewModel::prepareCaptureVoiceNote,
+                    onSaveFeedbackToMac = { media, screen, note ->
+                        viewModel.uploadWatchCapture(media, null, screen, note, null,
+                            io.github.sirbughunter.agenticwear.model.FollowUpAction.DEFAULT, {}, { _, _ -> }).map { Unit }
+                    },
+                    onSubmitPublicFeedback = { note, screen, masked, media -> viewModel.submitPublicFeedback(note, screen, masked, media) },
                     onUpdate = viewModel::onUpdateAction,
                     onDisconnect = viewModel::disconnect,
                 )
             }
         }
-        state.error?.takeIf { state.screen != WearScreen.PAIR }?.let { error ->
-            ErrorPill(error, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp))
+
+        val animated: @Composable () -> Unit = {
+            AnimatedContent(
+                targetState = navigation,
+                contentKey = { it.screen },
+                transitionSpec = {
+                    if (targetState.fromSwipe || motionPaused) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else if (chipHero != null && setOf(initialState.screen, targetState.screen) == setOf(WearScreen.HOME, WearScreen.CHAT)) {
+                        // The chat grows out of the chip (its own clip animates); folding back, it stays on top while Home fades in.
+                        if (targetState.screen == WearScreen.CHAT) EnterTransition.None togetherWith fadeOut(tween(260, delayMillis = 140))
+                        else (fadeIn(tween(260)) togetherWith ExitTransition.None).apply { targetContentZIndex = -1f }
+                    } else if (chipHero?.fromRow == true && initialState.screen == WearScreen.SESSIONS && targetState.screen == WearScreen.CHAT) {
+                        // The chat grows out of the tapped row (its own clip animates) while the list recedes behind it.
+                        EnterTransition.None togetherWith
+                            (fadeOut(tween(360, easing = AwEase)) + scaleOut(tween(360, easing = AwEase), targetScale = .92f))
+                    } else if (initialState.screen == WearScreen.CHAT && targetState.screen == WearScreen.SESSIONS && targetState.backwards) {
+                        // Back to the list: the chat slides off to the right and the list comes forward again beneath it.
+                        ((fadeIn(tween(360, easing = AwEase)) + scaleIn(tween(360, easing = AwEase), initialScale = .92f)) togetherWith
+                            (slideOutHorizontally(tween(320, easing = AwEase)) { it * 6 / 10 } +
+                                scaleOut(tween(320, easing = AwEase), targetScale = .96f) + fadeOut(tween(320, easing = AwEase))))
+                            .apply { targetContentZIndex = -1f }
+                    } else {
+                        // Shared Z-axis: the new screen grows in from behind while the old one recedes.
+                        val forward = !targetState.backwards
+                        val distance = if (forward) 1 else -1
+                        val enterSpec = tween<Float>(Aw.MotionDuration, easing = AwEase)
+                        (fadeIn(enterSpec) +
+                            scaleIn(enterSpec, initialScale = if (forward) .92f else 1.06f, transformOrigin = TransformOrigin.Center) +
+                            slideInHorizontally(tween(Aw.MotionDuration, easing = AwEase)) { it / 12 * distance }) togetherWith
+                            (fadeOut(tween(220, easing = AwEase)) +
+                                scaleOut(tween(Aw.MotionDuration, easing = AwEase), targetScale = if (forward) 1.06f else .92f, transformOrigin = TransformOrigin.Center))
+                    }
+                },
+                label = "screen",
+            ) { destination ->
+                val screen = destination.screen
+                // Opened from (or returning to) Home's chip, or opened from a chat row: the chat grows out of it.
+                val growFrom = chipHero?.takeIf { screen == WearScreen.CHAT }
+                val growth = if (growFrom != null) transition.animateFloat({ tween(Aw.MotionDuration + 80, easing = AwEase) }, label = "chat growth") {
+                    if (it == EnterExitState.Visible) 1f else 0f
+                } else null
+                val active = LocalScreenIsActive.current && screen == state.screen
+                val frame = Modifier.fillMaxSize().hierarchicalFocusGroup(active)
+                Box(if (growth != null && growFrom != null) frame.growFromChip(growFrom, round) { growth.value } else frame) {
+                // Grown from a row, the chat's title and messages settle in one after another once it fills the screen.
+                CompositionLocalProvider(LocalScreenIsActive provides active, LocalChatEntrance provides (growFrom?.fromRow == true)) {
+                if (screen == WearScreen.HOME || screen == WearScreen.PAIR) screenContent(screen, false)
+                else AwSwipeScreen(
+                    onDismissed = {
+                        // An outgoing swipe box must never dismiss the newly opened screen.
+                        if (screen == state.screen && screen == navigation.screen) {
+                            pendingSwipeFrom = screen
+                            if (screen == WearScreen.TRANSCRIPT) {
+                                viewModel.leaveDraftBySwipe().also { if (!it) pendingSwipeFrom = null }
+                            } else if (screen == WearScreen.SETTINGS_FEEDBACK && feedbackUnsent) {
+                                // A swipe must never silently drop feedback someone may not be able to reproduce.
+                                pendingSwipeFrom = null
+                                feedbackLeavePrompt = true
+                                false
+                            } else {
+                                goBack(destination)
+                                true
+                            }
+                        } else true
+                    },
+                    userSwipeEnabled = screen == state.screen && !voiceActive &&
+                        (screen != WearScreen.TRANSCRIPT || canSwipeBackFromDraft(state)) &&
+                        (screen != WearScreen.CHAT || activityNavigation.target == null),
+                ) { isBackground ->
+                    val backScreen = if (screen == WearScreen.TRANSCRIPT) draftSwipeDestination(state) else destination.parent
+                    if (isBackground) Box(Modifier.fillMaxSize().background(Aw.Bg)) { screenContent(backScreen, true) }
+                    else screenContent(screen, false)
+                }
+                }
+                }
+            }
         }
+
+        animated()
+
+        val keyboard = LocalSoftwareKeyboardController.current
+        LaunchedEffect(state.draftLeaveConfirmation) { if (state.draftLeaveConfirmation != null) keyboard?.hide() }
+        AwDialog(visible = state.screen == WearScreen.TRANSCRIPT && state.draftLeaveConfirmation != null,
+            onDismiss = viewModel::cancelDraftLeaveConfirmation) {
+            AwScrollColumn(topPadding = 32.dp, bottomPadding = 76.dp) {
+                val question = draftLeaveQuestion(state.draftLeaveConfirmation?.isNew == true)
+                AwScreenTitle(question.title)
+                Text(question.detail, style = AwType.Caption, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(8.dp))
+                AwPillButton(question.discard, onClick = { viewModel.resolveDraftLeaveConfirmation(false) },
+                    modifier = Modifier.fillMaxWidth())
+            }
+            AwEdgeButton("Keep draft", onClick = { viewModel.resolveDraftLeaveConfirmation(true) })
+        }
+
+        LaunchedEffect(feedbackLeavePrompt) { if (feedbackLeavePrompt) keyboard?.hide() }
+        AwDialog(visible = state.screen == WearScreen.SETTINGS_FEEDBACK && feedbackLeavePrompt,
+            onDismiss = { feedbackLeavePrompt = false }) {
+            AwScrollColumn(topPadding = 32.dp, bottomPadding = 76.dp) {
+                AwScreenTitle("Save this feedback?")
+                Text("A saved draft waits in Settings → Leave feedback until you post or discard it.",
+                    style = AwType.Caption, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(8.dp))
+                AwPillButton("Discard feedback", destructive = true, modifier = Modifier.fillMaxWidth(), onClick = {
+                    feedbackLeavePrompt = false
+                    feedbackAttachment?.cleanup()
+                    setFeedbackCapture(null, null)
+                    setFeedbackNote("")
+                    viewModel.navigate(navigation.parent)
+                })
+            }
+            AwEdgeButton("Save draft", onClick = {
+                feedbackLeavePrompt = false
+                viewModel.navigate(navigation.parent)
+            })
+        }
+
+        val toastError = state.error?.takeIf {
+            state.screen !in setOf(WearScreen.PAIR, WearScreen.CHAT, WearScreen.TRANSCRIPT, WearScreen.HOME) && !voiceActive
+        }
+        // Keeps the last message while it fades out.
+        val lastToast = remember { arrayOfNulls<String>(1) }
+        if (toastError != null) lastToast[0] = toastError
+        AnimatedVisibility(
+            visible = toastError != null,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = if (state.screen == WearScreen.ALERT) 64.dp else 18.dp),
+            enter = fadeIn(tween(220)) + slideInVertically(tween(300, easing = AwEase)) { it / 2 },
+            exit = fadeOut(tween(180)) + slideOutVertically(tween(220)) { it / 3 },
+        ) {
+            lastToast[0]?.let { error -> Box(Modifier.maskCaptureContent()) { ErrorToast(error, initiallyOpen = state.showErrorDetails) } }
+        }
+
+        AnimatedVisibility(
+            visible = voiceActive && state.voiceLoop == VoiceLoopPhase.IDLE,
+            enter = fadeIn(tween(220)) + scaleIn(tween(320, easing = AwEase), initialScale = 1.04f),
+            exit = fadeOut(tween(180)) + scaleOut(tween(180), targetScale = 1.02f),
+        ) {
+            val revising = remember(state.recording) { preferences.revisionBase != null }
+            DictationScreen(
+                recording = state.recording,
+                transcribing = state.transcribing,
+                level = state.voiceMeter,
+                transcriptionElapsedMillis = state.transcriptionElapsedMillis,
+                lead = when {
+                    revising -> "Edit draft by voice"
+                    state.selectedSession == null || state.submitDraftAsNewSession -> "Dictate a new chat"
+                    else -> "Dictate to"
+                },
+                target = if (revising || state.submitDraftAsNewSession) "" else state.selectedSession?.title.orEmpty(),
+                engine = state.transcriptionEngine,
+                onFinish = onPushToTalk,
+                onCancel = viewModel::cancelVoiceRequest,
+            )
+        }
+
+        AnimatedVisibility(
+            visible = state.voiceLoop != VoiceLoopPhase.IDLE,
+            enter = fadeIn(tween(220)),
+            exit = fadeOut(tween(180)),
+        ) {
+            VoiceLoopScreen(
+                phase = state.voiceLoop,
+                title = state.selectedSession?.title.orEmpty(),
+                level = state.voiceLevel,
+                palette = orbPalette,
+                onFinishListening = viewModel::endPushToTalk,
+                onInterruptSpeaking = viewModel::interruptVoiceLoop,
+                onStop = viewModel::stopVoiceLoop,
+            )
+        }
+
         AnimatedVisibility(
             visible = state.showInstallPermissionPrompt,
-            enter = fadeIn(tween(180, easing = AgenticEaseOut)) +
-                scaleIn(tween(200, easing = AgenticEaseOut), initialScale = 0.94f),
-            exit = fadeOut(tween(130, easing = AgenticEaseOut)) +
-                scaleOut(tween(130, easing = AgenticEaseOut), targetScale = 0.97f),
+            enter = fadeIn(tween(200)) + scaleIn(tween(260, easing = AwEase), initialScale = 1.04f),
+            exit = fadeOut(tween(160)),
         ) {
             InstallPermissionPrompt(
-                onOpenSettings = onOpenInstallPermission,
+                onContinue = viewModel::continueInstallAfterWarning,
                 onDismiss = viewModel::dismissInstallPermissionPrompt,
             )
         }
-    }
+
+        if (state.screen != WearScreen.PAIR) LiveCallPill(
+            live = live,
+            onClick = { context.openLiveCall(autoConnect = false) },
+            working = clockWorking && activityNavigation.target == null && !voiceActive,
+            onOpenActivity = {
+                val steps = selectedActivityChat?.activitySteps.orEmpty()
+                activityNavigation.open(currentChatActivitySteps(clockMessages, steps), wholeTurn = true,
+                    turnId = currentChatActivityTurn(clockMessages, steps))
+            },
+        )
+        // Over every screen, also while you dictate. Private builds always show it (troubleshooting).
+        if (((state.isPaired && state.watchCaptureEnabled) || feedbackCaptureArmed) &&
+            state.screen != WearScreen.PAIR
+        ) {
+            WatchCaptureOverlay(
+                state = state,
+                onDotAngleChanged = viewModel::setWatchCaptureDotAngle,
+                onPrepareVoiceNote = viewModel::prepareCaptureVoiceNote,
+                onUploadCapture = viewModel::uploadWatchCapture,
+                privacyMaskEnabled = state.watchCapturePrivacyMask,
+                onPrivacyMaskActiveChanged = { privacyMaskOverlayActive = it },
+                feedbackCaptureMode = feedbackCaptureArmed,
+                onCancelFeedbackCapture = {
+                    feedbackCaptureArmed = false
+                    viewModel.navigate(WearScreen.SETTINGS_FEEDBACK)
+                },
+                onFeedbackCaptureReady = { media, screenLabel ->
+                    setFeedbackCapture(media, screenLabel)
+                    feedbackCaptureArmed = false
+                    viewModel.navigate(WearScreen.SETTINGS_FEEDBACK)
+                },
+                onSubmitFeedback = viewModel::submitPublicFeedback,
+            )
+        }
+    } }
 }
 
+/** Turn-based voice conversation (Dot and cloud chats): orb, state label and a clear Stop. */
 @Composable
-private fun InstallPermissionPrompt(
-    onOpenSettings: () -> Unit,
-    onDismiss: () -> Unit,
+private fun VoiceLoopScreen(
+    phase: VoiceLoopPhase,
+    title: String,
+    level: Float,
+    palette: OrbPalette,
+    onFinishListening: () -> Unit,
+    onInterruptSpeaking: () -> Unit,
+    onStop: () -> Unit,
 ) {
-    val blockerInteractions = remember { MutableInteractionSource() }
-    val horizontalPadding = roundAwareHorizontalPadding(round = 30.dp, square = 20.dp)
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.76f))
-            .clickable(
-                interactionSource = blockerInteractions,
-                indication = null,
-                role = Role.Button,
-                onClick = {},
-            )
-            .padding(horizontal = horizontalPadding),
-        contentAlignment = Alignment.Center,
-    ) {
+    BackHandler(onBack = onStop)
+    val view = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(view) {
+        val previous = view.keepScreenOn
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = previous }
+    }
+    Box(Modifier.fillMaxSize().background(Aw.Bg)) {
         Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(SurfaceShape)
-                .background(Brush.linearGradient(listOf(PanelRaised, Panel)))
-                .border(1.dp, Violet.copy(alpha = 0.72f), SurfaceShape)
-                .padding(horizontal = 16.dp, vertical = 15.dp),
+            Modifier.fillMaxSize().padding(top = 26.dp, bottom = 60.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
         ) {
-            Box(
-                Modifier
-                    .size(27.dp)
-                    .clip(CircleShape)
-                    .background(Violet.copy(alpha = 0.16f))
-                    .border(1.dp, Violet.copy(alpha = 0.74f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("↓", color = Cyan, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            if (LocalPrivacyMask.current && title.isNotBlank()) {
+                MaskedTextBlock(title, singleLine = true, lineHeight = 9.dp, centered = true, modifier = Modifier.padding(horizontal = 28.dp))
+            } else {
+                Text(title, style = AwType.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 24.dp))
             }
-            Spacer(Modifier.height(5.dp))
-            Text(
-                "One-time permission",
-                color = Frost,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "Enable “Install unknown apps” in Agentic Wear’s settings, then return. Your data stays intact.",
-                color = Muted,
-                fontSize = 10.sp,
-                lineHeight = 13.sp,
-                textAlign = TextAlign.Center,
-            )
             Spacer(Modifier.height(8.dp))
-            ActionButton(
-                label = "Open settings",
-                primary = true,
-                onClick = onOpenSettings,
-                enabled = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Text(
-                "Not now",
-                color = Muted,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button, onClick = onDismiss)
-                    .padding(horizontal = 14.dp, vertical = 4.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun HomeScreen(
-    state: WearUiState,
-    onPushToTalkStart: () -> Unit,
-    onPushToTalkEnd: () -> Unit,
-    onSessions: () -> Unit,
-    onSettings: () -> Unit,
-    onAlert: () -> Unit,
-) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val compact = maxHeight < 420.dp
-        val orbSize = if (compact) 68.dp else 148.dp
-        val horizontalPadding = roundAwareHorizontalPadding(
-            round = if (compact) 24.dp else 30.dp,
-            square = if (compact) 16.dp else 20.dp,
-        )
-        Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = horizontalPadding),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Spacer(Modifier.height(if (compact) 8.dp else 22.dp))
-            ConnectionPill(connected = state.isPaired)
-            Spacer(Modifier.height(if (compact) 4.dp else 8.dp))
-            TactileCard(onClick = onSessions, modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(
-                        horizontal = if (compact) 13.dp else 17.dp,
-                        vertical = if (compact) 7.dp else 12.dp,
-                    ),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    StatusDot(state.selectedSession?.status ?: SessionStatus.NOT_LOADED)
-                    Spacer(Modifier.width(if (compact) 8.dp else 11.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = state.selectedSession?.title ?: "Choose a session",
-                            color = Frost,
-                            fontSize = if (compact) 12.sp else 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = state.selectedSession?.status?.label ?: "No session selected",
-                            color = Muted,
-                            fontSize = if (compact) 9.sp else 11.sp,
-                        )
-                    }
-                    Text("›", color = Muted, fontSize = if (compact) 19.sp else 24.sp)
-                }
-            }
-            Spacer(Modifier.height(if (compact) 2.dp else 10.dp))
-            PushToTalkOrb(
-                size = orbSize,
-                recording = state.recording,
-                pending = state.pending,
-                enabled = state.isPaired && !state.pending,
-                onStart = onPushToTalkStart,
-                onEnd = onPushToTalkEnd,
-            )
-            Text(
-                text = when {
-                    state.recording -> "Listening… release to send"
-                    state.pending -> "Agentic Wear is working…"
-                    else -> "Hold to talk"
-                },
-                color = if (state.recording) Cyan else Muted,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            Spacer(Modifier.height(if (compact) 2.dp else 9.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 10.dp)) {
-                MiniAction("Sessions", onSessions) {
-                    Text("≡", color = Cyan, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                }
-                if (state.latestAlert != null) {
-                    MiniAction("Latest", onAlert) {
-                        Text("●", color = Cyan, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-                MiniAction("Settings", onSettings) { SettingsGlyph() }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PushToTalkOrb(
-    size: Dp,
-    recording: Boolean,
-    pending: Boolean,
-    enabled: Boolean,
-    onStart: () -> Unit,
-    onEnd: () -> Unit,
-) {
-    var pressed by remember { mutableStateOf(false) }
-    val haptics = LocalHapticFeedback.current
-    val compact = size <= 80.dp
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.96f else 1f,
-        animationSpec = tween(140, easing = AgenticEaseOut),
-        label = "push-to-talk press",
-    )
-    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(size + if (compact) 12.dp else 20.dp)) {
-        if (recording) {
-            val transition = rememberInfiniteTransition(label = "recording pulse")
-            val pulse by transition.animateFloat(
-                initialValue = 0.82f,
-                targetValue = 1.08f,
-                animationSpec = infiniteRepeatable(tween(1_000, easing = LinearEasing)),
-                label = "recording ring",
-            )
             Box(
-                Modifier
-                    .size(size + if (compact) 10.dp else 16.dp)
-                    .graphicsLayer {
-                        scaleX = pulse
-                        scaleY = pulse
-                        alpha = (1.08f - pulse) * 1.8f
+                Modifier.size(104.dp).clip(CircleShape)
+                    .clickable(enabled = phase == VoiceLoopPhase.LISTENING || phase == VoiceLoopPhase.SPEAKING, role = Role.Button) {
+                        if (phase == VoiceLoopPhase.SPEAKING) onInterruptSpeaking() else onFinishListening()
                     }
-                    .border(2.dp, Cyan, CircleShape),
-            )
-        }
-        Box(
-            modifier = Modifier
-                .size(size)
-                .graphicsLayer { scaleX = scale; scaleY = scale }
-                .clip(CircleShape)
-                .background(
-                    Brush.radialGradient(
-                        listOf(Color(0xFF43466F), Color(0xFF262940), Color(0xFF121522)),
-                    ),
-                )
-                .border(
-                    1.5.dp,
-                    Brush.sweepGradient(listOf(Cyan, Violet, Color(0xFF34384D), Cyan)),
-                    CircleShape,
-                )
-                .semantics {
-                    contentDescription = "Hold to talk to the selected agent"
-                    role = Role.Button
-                }
-                .pointerInput(enabled, pending) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        if (!enabled) return@awaitEachGesture
-                        down.consume()
-                        pressed = true
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onStart()
-                        waitForUpOrCancellation()?.consume()
-                        pressed = false
-                        onEnd()
-                    }
-                }
-                .alpha(if (enabled) 1f else 0.55f),
-            contentAlignment = Alignment.Center,
-        ) {
-            AgentGlyph(recording = recording, pending = pending, modifier = Modifier.size(size * 0.48f))
-        }
-    }
-}
-
-@Composable
-private fun AgentGlyph(recording: Boolean, pending: Boolean, modifier: Modifier = Modifier) {
-    val accent = when {
-        recording -> Cyan
-        pending -> Violet
-        else -> Frost
-    }
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        drawArc(
-            brush = Brush.sweepGradient(listOf(Cyan, Violet, Cyan)),
-            startAngle = 127.5f,
-            sweepAngle = 285f,
-            useCenter = false,
-            topLeft = Offset(w * 0.08f, h * 0.08f),
-            size = androidx.compose.ui.geometry.Size(w * 0.84f, h * 0.84f),
-            style = Stroke(w * 0.08f, cap = StrokeCap.Round),
-        )
-        val widths = w * 0.11f
-        val xs = listOf(w * 0.32f, w * 0.50f, w * 0.68f)
-        val heights = listOf(h * 0.27f, h * 0.48f, h * 0.34f)
-        xs.indices.forEach { index ->
-            drawLine(
-                color = if (index == 1) accent else if (index == 0) Cyan else Violet,
-                start = Offset(xs[index], (h - heights[index]) / 2f),
-                end = Offset(xs[index], (h + heights[index]) / 2f),
-                strokeWidth = widths,
-                cap = StrokeCap.Round,
-            )
-        }
-    }
-}
-
-@Composable
-private fun SessionsScreen(state: WearUiState, onBack: () -> Unit, onSelect: (String) -> Unit) {
-    val listState = rememberLazyListState()
-    val rotaryFocusRequester = remember { FocusRequester() }
-    val horizontalPadding = roundAwareHorizontalPadding()
-    Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Sessions", onBack)
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .requestFocusOnHierarchyActive()
-                .rotaryScrollable(
-                    behavior = RotaryScrollableDefaults.behavior(listState),
-                    focusRequester = rotaryFocusRequester,
-                ),
-            state = listState,
-            contentPadding = PaddingValues(
-                start = horizontalPadding,
-                end = horizontalPadding,
-                bottom = 36.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (state.sessions.isEmpty()) {
-                item { EmptyState("No sessions yet", "Open Codex on your host, then refresh.") }
-            }
-            items(state.sessions, key = { it.id }) { session ->
-                TactileCard(onClick = { onSelect(session.id) }, modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        StatusDot(session.status)
-                        Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(session.title, color = Frost, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                buildString {
-                                    append(session.status.label)
-                                    if (session.ownedByWear) append(" · watch-owned")
-                                },
-                                color = Muted,
-                                fontSize = 10.sp,
-                            )
-                        }
-                        if (session.id == state.selectedThreadId) Text("✓", color = Cyan, fontSize = 18.sp)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TranscriptScreen(
-    state: WearUiState,
-    onBack: () -> Unit,
-    onTextChanged: (String) -> Unit,
-    onSend: () -> Unit,
-    onRetry: () -> Unit,
-) {
-    val transcript = state.transcript
-    val scrollState = rememberScrollState()
-    val rotaryFocusRequester = remember { FocusRequester() }
-    val horizontalPadding = roundAwareHorizontalPadding()
-    Column(
-        Modifier
-            .fillMaxSize()
-            .requestFocusOnHierarchyActive()
-            .rotaryScrollable(
-                behavior = RotaryScrollableDefaults.behavior(scrollState),
-                focusRequester = rotaryFocusRequester,
-            )
-            .verticalScroll(scrollState)
-            .padding(horizontal = horizontalPadding),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        ScreenHeader("Review", onBack, horizontalPadding = 28.dp)
-        Text("Your prompt", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(5.dp))
-        Box(
-            Modifier.fillMaxWidth().clip(SurfaceShape).background(Panel).border(1.dp, Color(0xFF373B55), SurfaceShape)
-                .padding(10.dp),
-        ) {
-            BasicTextField(
-                value = transcript?.text.orEmpty(),
-                onValueChange = onTextChanged,
-                textStyle = TextStyle(color = Frost, fontSize = 15.sp, lineHeight = 20.sp),
-                cursorBrush = Brush.verticalGradient(listOf(Cyan, Violet)),
-                modifier = Modifier.fillMaxWidth().height(60.dp),
-            )
-        }
-        Spacer(Modifier.height(10.dp))
-        Text(
-            state.selectedSession?.title ?: "New session",
-            color = Muted,
-            fontSize = 10.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ActionButton("Retry", false, onRetry, enabled = !state.pending)
-            ActionButton(if (state.pending) "Sending…" else "Send", true, onSend, enabled = !state.pending && !transcript?.text.isNullOrBlank())
-        }
-        Spacer(Modifier.height(48.dp))
-    }
-}
-
-@Composable
-private fun AlertScreen(
-    alert: AgentAlert?,
-    approvalMode: ApprovalMode,
-    pending: Boolean,
-    onBack: () -> Unit,
-    onApprove: () -> Unit,
-    onDecline: () -> Unit,
-) {
-    val color = when (alert?.kind) {
-        AlertKind.COMPLETE -> Mint
-        AlertKind.PERMISSION -> Amber
-        AlertKind.ERROR -> Coral
-        null -> Muted
-    }
-    val label = when (alert?.kind) {
-        AlertKind.COMPLETE -> "WORK COMPLETE"
-        AlertKind.PERMISSION -> "DECISION NEEDED"
-        AlertKind.ERROR -> "AGENT STOPPED"
-        null -> "NO RECENT ALERT"
-    }
-    val scrollState = rememberScrollState()
-    val rotaryFocusRequester = remember { FocusRequester() }
-    val horizontalPadding = roundAwareHorizontalPadding(round = 30.dp, square = 20.dp)
-    Column(
-        Modifier
-            .fillMaxSize()
-            .requestFocusOnHierarchyActive()
-            .rotaryScrollable(
-                behavior = RotaryScrollableDefaults.behavior(scrollState),
-                focusRequester = rotaryFocusRequester,
-            )
-            .verticalScroll(scrollState)
-            .padding(horizontal = horizontalPadding),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        ScreenHeader("Latest", onBack, horizontalPadding = 25.dp)
-        Box(
-            modifier = Modifier.size(48.dp).clip(CircleShape)
-                .background(Brush.radialGradient(listOf(color.copy(alpha = 0.38f), color.copy(alpha = 0.08f))))
-                .border(1.5.dp, color.copy(alpha = 0.8f), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                when (alert?.kind) {
-                    AlertKind.COMPLETE -> "✓"
-                    AlertKind.PERMISSION -> "?"
-                    AlertKind.ERROR -> "!"
-                    null -> "·"
-                },
-                color = color,
-                fontSize = 23.sp,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = buildString {
-                append(label)
-                alert?.let {
-                    append(" · ")
-                    append(DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it.occurredAtMillis)))
-                }
-            },
-            color = color,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.ExtraBold,
-            letterSpacing = 0.8.sp,
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            alert?.title ?: "Nothing to show",
-            color = Frost,
-            fontSize = 16.sp,
-            lineHeight = 18.sp,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.height(5.dp))
-        Text(
-            alert?.detail ?: "Agent alerts will appear here.",
-            color = Muted,
-            fontSize = 11.sp,
-            lineHeight = 14.sp,
-            textAlign = TextAlign.Center,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (alert?.kind == AlertKind.PERMISSION && alert.canControl && approvalMode == ApprovalMode.ALLOW_CONTROLS) {
-            Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ActionButton("Decline", false, onDecline, !pending)
-                ActionButton("Allow", true, onApprove, !pending, accent = Amber)
-            }
-        }
-        Spacer(Modifier.height(48.dp))
-    }
-}
-
-@Composable
-private fun SettingsScreen(
-    state: WearUiState,
-    onBack: () -> Unit,
-    onEngine: (TranscriptionEngine) -> Unit,
-    onApprovalMode: (ApprovalMode) -> Unit,
-    onUpdate: () -> Unit,
-    onDisconnect: () -> Unit,
-) {
-    val listState = rememberLazyListState()
-    val rotaryFocusRequester = remember { FocusRequester() }
-    val horizontalPadding = roundAwareHorizontalPadding()
-    Column(Modifier.fillMaxSize()) {
-        ScreenHeader("Settings", onBack)
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .requestFocusOnHierarchyActive()
-                .rotaryScrollable(
-                    behavior = RotaryScrollableDefaults.behavior(listState),
-                    focusRequester = rotaryFocusRequester,
-                ),
-            state = listState,
-            contentPadding = PaddingValues(
-                start = horizontalPadding,
-                end = horizontalPadding,
-                bottom = 36.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(9.dp),
-        ) {
-            item { SectionLabel("TRANSCRIPTION") }
-            item {
-                SettingChoice(
-                    title = "GPT Transcribe",
-                    subtitle = "More accurate · runs on your host",
-                    selected = state.transcriptionEngine == TranscriptionEngine.GPT_TRANSCRIBE,
-                ) { onEngine(TranscriptionEngine.GPT_TRANSCRIBE) }
-            }
-            item {
-                SettingChoice(
-                    title = "Device speech",
-                    subtitle = "Uses the watch speech service",
-                    selected = state.transcriptionEngine == TranscriptionEngine.DEVICE_SPEECH,
-                ) { onEngine(TranscriptionEngine.DEVICE_SPEECH) }
-            }
-            item { SectionLabel("APPROVALS") }
-            item {
-                SettingChoice(
-                    title = "Alert only",
-                    subtitle = "Safest default for every session",
-                    selected = state.approvalMode == ApprovalMode.ALERT_ONLY,
-                ) { onApprovalMode(ApprovalMode.ALERT_ONLY) }
-            }
-            item {
-                SettingChoice(
-                    title = "Allow controls",
-                    subtitle = "Only for watch-owned sessions",
-                    selected = state.approvalMode == ApprovalMode.ALLOW_CONTROLS,
-                ) { onApprovalMode(ApprovalMode.ALLOW_CONTROLS) }
-            }
-            if (state.appUpdate.enabled) {
-                item { SectionLabel("APP UPDATES") }
-                item { UpdateCard(state.appUpdate, onUpdate) }
-            }
-            item { SectionLabel("CONNECTION") }
-            item {
-                TactileCard(onClick = onDisconnect, modifier = Modifier.fillMaxWidth()) {
-                    Text("Disconnect bridge", color = Coral, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(16.dp))
-                }
-            }
-            item {
-                Text(
-                    "Agentic Wear is an unofficial open-source companion. It is not affiliated with or endorsed by OpenAI.",
-                    color = Muted,
-                    fontSize = 10.sp,
-                    lineHeight = 14.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(8.dp),
+                    .semantics { contentDescription = when (phase) {
+                        VoiceLoopPhase.LISTENING -> "Finish speaking"
+                        VoiceLoopPhase.SPEAKING -> "Interrupt reply"
+                        else -> voiceLoopLabel(phase)
+                    } },
+            ) {
+                CloudOrb(
+                    palette = palette,
+                    mode = when (phase) {
+                        VoiceLoopPhase.STARTING -> OrbMode.Connecting
+                        VoiceLoopPhase.LISTENING -> OrbMode.Listening
+                        VoiceLoopPhase.SPEAKING -> OrbMode.Speaking
+                        VoiceLoopPhase.IDLE -> OrbMode.Idle
+                        else -> OrbMode.Thinking
+                    },
+                    userLevel = if (phase == VoiceLoopPhase.LISTENING) level else 0f,
+                    agentLevel = 0f,
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
-            item {
-                Text(
-                    "Version ${BuildConfig.VERSION_NAME} · build ${BuildConfig.VERSION_CODE}",
-                    color = Muted.copy(alpha = 0.8f),
-                    fontSize = 9.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun PairScreen(
-    relayDefault: String,
-    codeDefault: String,
-    pending: Boolean,
-    error: String?,
-    onPair: (String, String) -> Unit,
-) {
-    var code by rememberSaveable(codeDefault) { mutableStateOf(sanitizePairingCodeInput(codeDefault)) }
-    var relay by rememberSaveable(relayDefault) { mutableStateOf(relayDefault) }
-    val normalizedCode = normalizePairingCodeInput(code)
-    val clipboard = LocalClipboard.current
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val scrollState = rememberScrollState()
-    val rotaryFocusRequester = remember { FocusRequester() }
-    val horizontalPadding = roundAwareHorizontalPadding(round = 30.dp, square = 20.dp)
-    Column(
-        Modifier
-            .fillMaxSize()
-            .requestFocusOnHierarchyActive()
-            .rotaryScrollable(
-                behavior = RotaryScrollableDefaults.behavior(scrollState),
-                focusRequester = rotaryFocusRequester,
+            Spacer(Modifier.height(8.dp))
+            if (phase == VoiceLoopPhase.STARTING) {
+                ShimmerText(voiceLoopLabel(phase), fontSize = 12.sp,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            } else Text(
+                voiceLoopLabel(phase),
+                style = AwType.Label,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
-            .verticalScroll(scrollState)
-            .padding(horizontal = horizontalPadding),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Spacer(Modifier.height(8.dp))
-        AgentGlyph(false, false, Modifier.size(40.dp))
-        Spacer(Modifier.height(2.dp))
-        Text("Agentic Wear", color = Frost, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        Text("Connect your private bridge", color = Muted, fontSize = 11.sp)
-        Spacer(Modifier.height(7.dp))
-        InputSurface(
-            value = code,
-            onValueChange = { code = sanitizePairingCodeInput(it) },
-            label = "8-character code",
-            textAlign = TextAlign.Center,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-            actionLabel = "Paste",
-            onAction = {
-                scope.launch {
-                    clipboard.getClipEntry()
-                        ?.clipData
-                        ?.takeIf { it.itemCount > 0 }
-                        ?.getItemAt(0)
-                        ?.coerceToText(context)
-                        ?.toString()
-                        ?.let(::extractPairingCode)
-                        ?.let { code = it }
-                }
-            },
-        )
-        Spacer(Modifier.height(4.dp))
-        InputSurface(
-            value = relay,
-            onValueChange = { relay = it.take(240) },
-            label = "Relay URL",
-            textAlign = TextAlign.Start,
-        )
-        error?.let { ErrorPill(it, Modifier.padding(top = 8.dp)) }
-        Spacer(Modifier.height(6.dp))
-        ActionButton(
-            label = if (pending) "Connecting…" else "Connect",
-            primary = true,
-            onClick = { onPair(normalizedCode, relay) },
-            enabled = !pending && normalizedCode.length == 8 && relay.isNotBlank(),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(12.dp))
-        Text(
-            "End-to-end encrypted · unofficial companion",
-            color = Muted,
-            fontSize = 9.sp,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(28.dp))
+            if (phase == VoiceLoopPhase.LISTENING) Text("Tap the orb when done", style = AwType.Micro)
+            if (phase == VoiceLoopPhase.SPEAKING) Text("Tap the orb to interrupt", style = AwType.Micro)
+        }
+        AwEdgeButton("Stop", onClick = onStop, primary = false)
     }
 }
 
+/** While a live call runs, a pill replaces the time so returning to it is one tap away. */
 @Composable
-private fun InputSurface(
-    value: String,
-    onValueChange: (String) -> Unit,
-    label: String,
-    textAlign: TextAlign,
-    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    actionLabel: String? = null,
-    onAction: (() -> Unit)? = null,
-) {
+private fun BoxScope.LiveCallPill(live: LiveVoiceState, onClick: () -> Unit, working: Boolean = false, onOpenActivity: () -> Unit = {}) {
+    // The time and the call pill cross-fade when a call starts or ends.
+    AnimatedContent(
+        targetState = live.callActive(),
+        modifier = Modifier.matchParentSize(),
+        transitionSpec = { fadeIn(tween(280, delayMillis = 60)) togetherWith fadeOut(tween(180)) },
+        label = "time or call",
+    ) { active -> Box(Modifier.fillMaxSize()) { LiveCallPillBody(live, active, onClick, working, onOpenActivity) } }
+}
+
+@Composable
+private fun BoxScope.LiveCallPillBody(live: LiveVoiceState, active: Boolean, onClick: () -> Unit, working: Boolean, onOpenActivity: () -> Unit) {
+    if (!active) {
+        val motion = !LocalMotionPaused.current && android.animation.ValueAnimator.areAnimatorsEnabled()
+        AnimatedContent(targetState = working, modifier = Modifier.matchParentSize(), label = "chat clock",
+            transitionSpec = {
+                if (motion) fadeIn(tween(220, delayMillis = 70)) togetherWith fadeOut(tween(170))
+                else EnterTransition.None togetherWith ExitTransition.None
+            }) { showWorking -> AwTimeText(working = showWorking) }
+        if (working) Box(Modifier.align(Alignment.TopCenter).width(108.dp).height(30.dp)
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
+                role = Role.Button, onClickLabel = "Open activity details", onClick = onOpenActivity)
+            .semantics { contentDescription = "Working. Open activity details" })
+        return
+    }
+    val reconnecting = live.phase == "reconnecting"
+    val tint = if (reconnecting) Aw.Attention else Aw.ReadyText
+    // 48 dp touch target around the 22 dp visual pill, pulled up so the pill keeps its place.
+    val callPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Box(
-        Modifier.fillMaxWidth().clip(SurfaceShape).background(Panel).border(1.dp, Color(0xFF34384E), SurfaceShape)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-    ) {
-        if (value.isBlank()) Text(label, color = Muted.copy(alpha = 0.72f), fontSize = 13.sp, modifier = Modifier.fillMaxWidth(), textAlign = textAlign)
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            textStyle = TextStyle(color = Frost, fontSize = 13.sp, textAlign = textAlign),
-            keyboardOptions = keyboardOptions,
-            cursorBrush = Brush.verticalGradient(listOf(Cyan, Violet)),
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        if (actionLabel != null && onAction != null) {
-            Text(
-                actionLabel,
-                color = Cyan,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.align(Alignment.CenterEnd)
-                    .clip(CircleShape)
-                    .background(Panel)
-                    .clickable(role = Role.Button, onClick = onAction)
-                    .padding(horizontal = 5.dp, vertical = 3.dp)
-                    .semantics { contentDescription = "Paste pairing code" },
-            )
-        }
-    }
-}
-
-@Composable
-private fun ConnectionPill(connected: Boolean) {
-    Row(
-        Modifier.clip(CircleShape).background(Color(0xFF151A27).copy(alpha = 0.92f))
-            .border(1.dp, Color(0xFF31364B), CircleShape).padding(horizontal = 11.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(7.dp).clip(CircleShape).background(if (connected) Mint else Coral))
-        Spacer(Modifier.width(6.dp))
-        Text(if (connected) "Bridge paired" else "Not paired", color = Frost, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-    }
-}
-
-@Composable
-private fun MiniAction(label: String, onClick: () -> Unit, content: @Composable () -> Unit) {
-    TactileCard(
-        onClick = onClick,
-        modifier = Modifier.size(34.dp).semantics { contentDescription = label },
-    ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            content()
-        }
-    }
-}
-
-@Composable
-private fun SettingsGlyph() {
-    Canvas(Modifier.size(17.dp)) {
-        val stroke = 1.6.dp.toPx()
-        val start = 1.5.dp.toPx()
-        val end = size.width - start
-        fun drawTrack(y: Float, knobX: Float) {
-            drawLine(Cyan, Offset(start, y), Offset(end, y), stroke, StrokeCap.Round)
-            drawCircle(PanelRaised, 2.7.dp.toPx(), Offset(knobX, y))
-            drawCircle(Cyan, 2.1.dp.toPx(), Offset(knobX, y), style = Stroke(stroke))
-        }
-        drawTrack(size.height * 0.24f, size.width * 0.36f)
-        drawTrack(size.height * 0.5f, size.width * 0.68f)
-        drawTrack(size.height * 0.76f, size.width * 0.45f)
-    }
-}
-
-@Composable
-private fun TactileCard(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    content: @Composable () -> Unit,
-) {
-    val interactions = remember { MutableInteractionSource() }
-    val pressed by interactions.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        if (pressed) 0.97f else 1f,
-        tween(140, easing = AgenticEaseOut),
-        label = "surface press",
-    )
-    Box(
-        modifier
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .alpha(if (enabled) 1f else 0.68f)
-            .clip(SurfaceShape)
-            .background(Brush.linearGradient(listOf(PanelRaised, Panel)))
-            .border(1.dp, Color(0xFF363A52), SurfaceShape)
-            .clickable(enabled = enabled, interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick),
-    ) { content() }
-}
-
-@Composable
-private fun ActionButton(
-    label: String,
-    primary: Boolean,
-    onClick: () -> Unit,
-    enabled: Boolean,
-    modifier: Modifier = Modifier,
-    accent: Color = Cyan,
-) {
-    val interactions = remember { MutableInteractionSource() }
-    val pressed by interactions.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, tween(140, easing = AgenticEaseOut), label = "button press")
-    Box(
-        modifier
-            .graphicsLayer { scaleX = scale; scaleY = scale }
-            .clip(CircleShape)
-            .background(if (primary) accent else PanelRaised)
-            .border(1.dp, if (primary) accent else Color(0xFF3B3F57), CircleShape)
-            .clickable(enabled = enabled, interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick)
-            .alpha(if (enabled) 1f else 0.48f)
-            .padding(horizontal = 20.dp, vertical = 11.dp),
+        Modifier
+            .align(Alignment.TopCenter)
+            .padding(top = 6.dp)
+            .offset(y = (-13).dp)
+            .heightIn(min = 48.dp)
+            .widthIn(min = 48.dp)
+            .clickable(interactionSource = callPress, indication = null, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "Return to live call" },
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = if (primary) Ink else Frost, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-private fun SettingChoice(title: String, subtitle: String, selected: Boolean, onClick: () -> Unit) {
-    TactileCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(title, color = Frost, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Text(subtitle, color = Muted, fontSize = 10.sp, lineHeight = 13.sp)
-            }
-            Spacer(Modifier.width(8.dp))
-            Box(
-                Modifier.size(20.dp).clip(CircleShape)
-                    .background(if (selected) Cyan else Color.Transparent)
-                    .border(1.5.dp, if (selected) Cyan else Muted, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (selected) Box(Modifier.size(6.dp).clip(CircleShape).background(Ink))
-            }
+        Row(
+            Modifier
+                .heightIn(min = 22.dp)
+                .pressScale(callPress, 0.95f, Aw.PillShape)
+                .clip(Aw.PillShape)
+                .background(tint.copy(alpha = .16f))
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            StatusIndicator(if (reconnecting) StatusKind.Attention else StatusKind.Live)
+            Text(if (reconnecting) "Reconnecting" else "Live call", color = tint, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
 
-@Composable
-private fun UpdateCard(update: UpdateUiState, onClick: () -> Unit) {
-    val releaseName = update.release?.versionName
-    val title = when (update.stage) {
-        UpdateStage.IDLE -> "Check for updates"
-        UpdateStage.CHECKING -> "Checking for updates…"
-        UpdateStage.AVAILABLE -> "Update to v$releaseName"
-        UpdateStage.DOWNLOADING -> "Downloading v$releaseName…"
-        UpdateStage.READY -> "Install v$releaseName"
-        UpdateStage.CURRENT -> "Version ${BuildConfig.VERSION_NAME}"
-        UpdateStage.ERROR -> "Update unavailable"
-    }
-    val subtitle = when (update.stage) {
-        UpdateStage.IDLE -> "Signed builds from GitHub · no Play account"
-        UpdateStage.CHECKING -> "Contacting the release server"
-        UpdateStage.AVAILABLE -> "Tap to download and install"
-        UpdateStage.DOWNLOADING -> if (update.progress > 0) "Verified download · ${update.progress}%" else "Starting verified download"
-        UpdateStage.READY -> update.message ?: "Tap to open the system installer"
-        UpdateStage.CURRENT -> update.message ?: "Tap to check again"
-        UpdateStage.ERROR -> "${update.message ?: "Could not check"} · tap to retry"
-    }
-    val glyph = when (update.stage) {
-        UpdateStage.CURRENT -> "✓"
-        UpdateStage.ERROR -> "!"
-        UpdateStage.CHECKING, UpdateStage.DOWNLOADING -> "·"
-        else -> "↓"
-    }
-    val accent = when (update.stage) {
-        UpdateStage.CURRENT -> Mint
-        UpdateStage.ERROR -> Coral
-        else -> Cyan
-    }
-    val actionable = update.stage != UpdateStage.CHECKING && update.stage != UpdateStage.DOWNLOADING
-    TactileCard(onClick = onClick, modifier = Modifier.fillMaxWidth(), enabled = actionable) {
-        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(28.dp).clip(CircleShape).background(accent.copy(alpha = 0.14f))
-                    .border(1.dp, accent.copy(alpha = 0.72f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(glyph, color = accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, color = Frost, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Text(subtitle, color = Muted, fontSize = 10.sp, lineHeight = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
+internal fun SessionStatus.kind(): StatusKind = when (this) {
+    SessionStatus.ACTIVE -> StatusKind.Working
+    SessionStatus.IDLE, SessionStatus.NOT_LOADED -> StatusKind.Ready
+    SessionStatus.ERROR -> StatusKind.Error
 }
 
-@Composable
-private fun SectionLabel(text: String) {
-    Text(text, color = Violet, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp, modifier = Modifier.padding(start = 8.dp, top = 4.dp))
+/** A Dot is green unless its bridge reports the voice channel as not ready; other chats follow their status. */
+private fun AgentSession.dotVoiceOffline(): Boolean =
+    source == "dot" && status != SessionStatus.ACTIVE && status != SessionStatus.ERROR && voiceReady == false
+
+internal fun AgentSession.indicatorKind(): StatusKind = when {
+    openFailed -> StatusKind.Error
+    dotVoiceOffline() || status == SessionStatus.NOT_LOADED -> StatusKind.Idle
+    else -> status.kind()
 }
 
-@Composable
-private fun roundAwareHorizontalPadding(
-    round: Dp = 28.dp,
-    square: Dp = 18.dp,
-): Dp = if (LocalConfiguration.current.isScreenRound) round else square
-
-@Composable
-private fun ScreenHeader(title: String, onBack: () -> Unit, horizontalPadding: Dp = 50.dp) {
-    Box(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 5.dp)) {
-        Text(
-            title,
-            color = Frost,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.align(Alignment.Center),
-        )
-        Box(Modifier.align(Alignment.CenterStart).padding(start = horizontalPadding)) {
-            TactileCard(onClick = onBack) {
-                Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
-                    Text("‹", color = Frost, fontSize = 22.sp)
-                }
-            }
-        }
-    }
+internal fun AgentSession.statusLabel(): String = when {
+    openFailed -> "Couldn't open"
+    dotVoiceOffline() -> "Voice offline"
+    else -> status.label
 }
 
-@Composable
-private fun StatusDot(status: SessionStatus) {
-    val color = when (status) {
-        SessionStatus.ACTIVE -> Cyan
-        SessionStatus.IDLE -> Mint
-        SessionStatus.ERROR -> Coral
-        SessionStatus.NOT_LOADED -> Muted
-    }
-    Box(Modifier.size(11.dp).clip(CircleShape).background(color.copy(alpha = 0.18f)).border(2.dp, color, CircleShape))
-}
-
-@Composable
-private fun ErrorPill(message: String, modifier: Modifier = Modifier) {
-    Text(
-        message,
-        color = Frost,
-        fontSize = 10.sp,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-        textAlign = TextAlign.Center,
-        modifier = modifier.clip(CircleShape).background(Color(0xFF5A2431)).border(1.dp, Coral, CircleShape)
-            .padding(horizontal = 13.dp, vertical = 7.dp),
-    )
-}
-
-@Composable
-private fun EmptyState(title: String, body: String) {
-    Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(title, color = Frost, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(5.dp))
-        Text(body, color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center)
-    }
-}
-
-private val SessionStatus.label: String
+internal val SessionStatus.label: String
     get() = when (this) {
         SessionStatus.ACTIVE -> "Working"
         SessionStatus.IDLE -> "Ready"
         SessionStatus.NOT_LOADED -> "Available"
         SessionStatus.ERROR -> "Needs attention"
     }
+
+internal val SessionStatus.textColor
+    get() = when (this) {
+        SessionStatus.ACTIVE -> Aw.Working
+        SessionStatus.ERROR -> Aw.ErrorText
+        else -> Aw.TextSecondary
+    }
+
+// ─────────────────────────────── Home ───────────────────────────────
+
+@Composable
+private fun HomeScreen(
+    state: WearUiState,
+    live: LiveVoiceState,
+    palette: OrbPalette,
+    onTalk: () -> Unit,
+    onDictate: () -> Unit,
+    onOpenTarget: () -> Unit,
+    onChats: () -> Unit,
+    onActivity: () -> Unit,
+    onUpdate: () -> Unit,
+    onDismissError: (String) -> Unit,
+    onAcknowledgeUnconfirmed: () -> Unit,
+) {
+    val haptics = LocalHapticFeedback.current
+    val callActive = live.callActive()
+    val session = state.selectedSession
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val w = maxWidth
+        val h = maxHeight
+        val slot = homeFigureSlot(w, h)
+        val orbSize = slot.size
+        val orbCenterY = slot.centerY
+        // On small screens the fixed-height pills under the orb would run into the edge button; lift them just enough.
+        val edgeTop = h - 3.dp - awEdgeButtonHeight()
+        val labelTop = minOf(orbCenterY + orbSize * .43f + 7.dp, edgeTop - if (LocalConfiguration.current.isScreenRound) 30.dp else homeLabelGap)
+        // Target chat chip.
+        val chipInteractions = remember { MutableInteractionSource() }
+        // The live-call pill occupies 6-28 dp from the top; the chip steps below it while a call runs.
+        val chipTop by animateDpAsState(if (callActive) maxOf(awHeaderTop(h), 32.dp) else awHeaderTop(h), tween(220, easing = AwEase), label = "chip top")
+        // 48 dp touch area (outer box) around the 30 dp visual chip; bounds are reported from the visual pill.
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .offset { androidx.compose.ui.unit.IntOffset(0, (chipTop - 9.dp).roundToPx()) }
+                .widthIn(max = w * 0.68f)
+                .heightIn(min = 48.dp)
+                .clickable(interactionSource = chipInteractions, indication = null, role = Role.Button, onClick = onOpenTarget)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = session?.let { "Open ${it.title}, ${it.status.label}" } ?: "Choose a chat"
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+        Row(
+            Modifier
+                .heightIn(min = 30.dp)
+                .pressScale(chipInteractions, shape = Aw.PillShape)
+                .reportChipBounds(LocalChipBounds.current)
+                .clip(Aw.PillShape)
+                .background(Aw.Surface)
+                .border(1.dp, Aw.Line, Aw.PillShape)
+                .padding(start = 10.dp, end = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            // The status under the orb signals work; keep the chat title readable and free of redundant shimmer.
+            val working = session?.indicatorKind() == StatusKind.Working
+            // The chip's indicator returns when its chat stops working; a chat that just finished draws its Ready check.
+            val wasWorking = remember(session?.id) { booleanArrayOf(working) }
+            val justFinished = remember(session?.id, working) { (wasWorking[0] && !working).also { wasWorking[0] = working } }
+            if (session != null && !working) StatusIndicator(session.indicatorKind(), drawIn = justFinished)
+            ChipTitle(session?.title ?: "Choose a chat", modifier = Modifier.weight(1f, fill = false))
+            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = Aw.TextTertiary, modifier = Modifier.size(14.dp))
+        }
+        }
+
+        // The orb: tap to talk live. During a call it mirrors the call.
+        // A T3 Code chat has no calls: its agent's mark stands in for the orb, and a tap opens the chat.
+        // A call running on another chat is not mirrored here either; see [homeTap].
+        val tap = homeTap(session?.source, session?.id ?: state.selectedThreadId, callActive, live.taskId)
+        val callHere = tap == HomeTap.RETURN_TO_CALL
+        io.github.sirbughunter.agenticwear.live.ObserveLiveLevelSurface("home_orb", needed = callHere && !LocalMotionPaused.current)
+        val orbInteractions = remember { MutableInteractionSource() }
+        Box(
+            Modifier
+                .offset(x = (w - orbSize) / 2, y = orbCenterY - orbSize / 2)
+                .size(orbSize)
+                .pressScale(orbInteractions, 0.95f, CircleShape)
+                .clickable(
+                    interactionSource = orbInteractions,
+                    indication = null,
+                    enabled = state.isPaired,
+                    role = Role.Button,
+                ) {
+                    if (tap == HomeTap.OPEN_CHAT) onOpenTarget() else {
+                        haptics.performHapticFeedback(HapticFeedbackType.ToggleOn)
+                        onTalk()
+                    }
+                }
+                .semantics {
+                    contentDescription = when (tap) {
+                        HomeTap.RETURN_TO_CALL -> "Return to live call"
+                        HomeTap.OPEN_CHAT -> "Open ${session?.title.orEmpty()}"
+                        HomeTap.CALL -> "Talk live with ${session?.title ?: "Codex"}"
+                    }
+                },
+        ) {
+            val context = LocalContext.current
+            val prefs = remember { AppPreferences(context) }
+            val homeMode = if (callHere) live.orbMode() else if (session?.status == SessionStatus.ACTIVE) OrbMode.Thinking else OrbMode.Idle
+            val isDot = session?.source == "dot" || session?.id?.startsWith("dot:") == true
+            // The selected Dot sits on the first page itself; the orb is for other chats (or by choice).
+            if (session?.source == "t3" && !callHere) {
+                val mark = thinkingMarkFor(session, state.sentT3Switch)
+                if (mark != null) ProviderMarkFigure(mark, working = session?.status == SessionStatus.ACTIVE, Modifier.fillMaxSize(.66f).align(Alignment.Center))
+                // No maker's mark (a Codex chat in T3 Code): the T3 Code glyph on a quiet disc.
+                else Box(
+                    Modifier.fillMaxSize(.82f).align(Alignment.Center).clip(CircleShape).background(Aw.Surface).border(1.dp, Aw.Line, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Rounded.Terminal, contentDescription = null, tint = Aw.TextSecondary, modifier = Modifier.fillMaxSize(.44f)) }
+            } else if (isDot && prefs.dotCallVisual != "Orb") {
+                DotFigure(
+                    DotAvatar.fromLabel(prefs.dotAvatar),
+                    homeMode.toDotMood(),
+                    Modifier.fillMaxSize(.86f).align(Alignment.Center),
+                    userLevel = if (callHere && !live.muted) live.inputLevel else 0f,
+                    agentLevel = if (callHere) live.outputLevel else 0f,
+                )
+            } else CloudOrb(
+                palette = palette,
+                mode = homeMode,
+                userLevel = if (callHere && !live.muted) live.inputLevel else 0f,
+                agentLevel = if (callHere) live.outputLevel else 0f,
+                // Drawn a little smaller than its tap area, which stays generous.
+                modifier = Modifier.fillMaxSize(.82f).align(Alignment.Center),
+            )
+            // The Talk glyph marks a figure that starts a call; it stays readable when a pill replaces the label.
+            if (tap == HomeTap.CALL && state.isPaired) Box(
+                Modifier.align(Alignment.BottomEnd).offset(x = -orbSize * .09f, y = -orbSize * .09f).size(22.dp)
+                    .clip(CircleShape).background(Aw.SurfaceHigh).border(1.dp, Aw.Line, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = Aw.Text, modifier = Modifier.size(13.dp)) }
+        }
+
+        // Side actions.
+        val sideSize = 40.dp
+        // Square screens: keep the circles off the edge (round: they follow the bezel).
+        val sideX = if (LocalConfiguration.current.isScreenRound) w * 0.135f else maxOf(w * 0.135f, 34.dp)
+        AwCircleButton(
+            Icons.AutoMirrored.Rounded.FormatListBulleted, "Chats", onChats,
+            modifier = Modifier.offset(x = sideX - 24.dp, y = orbCenterY - 24.dp),
+            size = sideSize,
+        )
+        AwCircleButton(
+            Icons.Rounded.NotificationsNone,
+            if (state.latestAlert != null) "Activity, new event" else if (updateStepLabel(state.appUpdate) != null) "Activity, app update" else "Activity", onActivity,
+            modifier = Modifier.offset(x = w - sideX - 24.dp, y = orbCenterY - 24.dp),
+            size = sideSize,
+            badge = when (state.latestAlert?.kind) {
+                // No unseen event: a found update keeps the bell marked, so it stays visible when the label slot is taken.
+                null -> if (updateStepLabel(state.appUpdate) != null) Aw.Ready else null
+                io.github.sirbughunter.agenticwear.model.AlertKind.COMPLETE -> Aw.Ready
+                io.github.sirbughunter.agenticwear.model.AlertKind.PERMISSION -> Aw.Attention
+                io.github.sirbughunter.agenticwear.model.AlertKind.ERROR -> Aw.Error
+                io.github.sirbughunter.agenticwear.model.AlertKind.QUESTION -> Aw.Attention
+            },
+        )
+
+        // Label or update status under the orb.
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = labelTop),
+        ) {
+            // One slot under the orb; whatever replaces the label cross-fades in instead of popping.
+            val slot = homeLabelKind(state, tap)
+            AnimatedContent(
+                targetState = slot,
+                transitionSpec = { (fadeIn(tween(260, delayMillis = 60)) + scaleIn(tween(320, easing = AwEase), initialScale = .94f)) togetherWith fadeOut(tween(160)) },
+                contentAlignment = Alignment.TopCenter,
+                label = "home label",
+            ) { shown ->
+                when (shown) {
+                    HomeLabelKind.ERROR -> state.error?.let { error -> HomeErrorPill(error, state.showErrorDetails) { onDismissError(error) } }
+                    HomeLabelKind.UPDATE -> HomeUpdatePill(state.appUpdate, onUpdate)
+                    HomeLabelKind.SENDING -> ShimmerText("Sending…", fontSize = 12.sp)
+                    HomeLabelKind.CALL -> Text("Tap the orb to return", style = AwType.Label)
+                    HomeLabelKind.DELIVERY_UNCONFIRMED -> HomeErrorPill(
+                        "Delivery unconfirmed. A message may already have been sent. Check the chat before sending it again.",
+                        false, compactLabel = "Delivery unconfirmed", onDismiss = onAcknowledgeUnconfirmed)
+                    HomeLabelKind.TALK -> HomeStatusLine(session, "Tap to talk live")
+                    HomeLabelKind.OPEN -> HomeStatusLine(session, "Tap to open chat")
+                }
+            }
+        }
+
+        AwEdgeButton(
+            label = "Dictate",
+            icon = Icons.Rounded.Mic,
+            primary = false,
+            tonal = true,
+            enabled = state.isPaired && (!state.pending || state.openingChatThreadId != null),
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.ToggleOn)
+                onDictate()
+            },
+        )
+    }
+}
+
+/** Under the orb: the selected chat's live state while it works or waits for you, otherwise the tap hint. */
+@Composable
+private fun HomeStatusLine(session: io.github.sirbughunter.agenticwear.model.AgentSession?, hint: String) {
+    val waiting = session != null && (session.needsApproval() || session.needsAnswer() || session.needsDesktopSecret())
+    val working = session?.indicatorKind() == StatusKind.Working
+    when {
+        waiting -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            StatusIndicator(StatusKind.Approval)
+            Text("Needs you", style = AwType.Label.copy(color = Aw.Attention))
+        }
+        working -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            StatusIndicator(StatusKind.Working)
+            ShimmerText(session!!.statusLabel(), fontSize = 12.sp)
+        }
+        else -> Text(hint, style = AwType.Label)
+    }
+}
+
+@Composable
+private fun HomeErrorPill(message: String, initiallyOpen: Boolean, compactLabel: String? = null, onDismiss: () -> Unit) {
+    var open by rememberSaveable(message, initiallyOpen) { mutableStateOf(initiallyOpen) }
+    val presentation = errorDetailPresentation(message)
+    // Square screens have no bezel curve beside the pill, so it may run wider there.
+    val config = LocalConfiguration.current
+    val maxWidth = (config.screenWidthDp * if (config.isScreenRound) 0.62f else 0.8f).dp
+    // 48 dp touch target around the 26 dp visual pill, pulled up so the pill keeps its place.
+    val errorPress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Box(
+        Modifier
+            .offset(y = (-11).dp)
+            .heightIn(min = 48.dp)
+            .widthIn(min = 48.dp)
+            .clickable(interactionSource = errorPress, indication = null, role = Role.Button) { open = true }
+            .semantics { contentDescription = presentation.contentDescription },
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier
+                .heightIn(min = 26.dp)
+                .widthIn(max = maxWidth)
+                .pressScale(errorPress, 0.95f, Aw.PillShape)
+                .errorSurface(Aw.PillShape)
+                .padding(start = 4.dp, end = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            ErrorGlyph(18.dp)
+            Text(compactLabel ?: presentation.compactLabel, color = Aw.ErrorSoft, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    if (open) ErrorDetailDialog(title = "Error details", message = presentation.fullText, onDismiss = { open = false; onDismiss() })
+}
+
+@Composable
+private fun HomeUpdatePill(update: UpdateUiState, onClick: () -> Unit) {
+    val label = updateStepLabel(update) ?: "Update"
+    val actionable = update.stage == UpdateStage.AVAILABLE || update.stage == UpdateStage.READY
+    val updatePress = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    Box(
+        Modifier
+            .offset(y = (-11).dp)
+            .heightIn(min = 48.dp)
+            .widthIn(min = 48.dp)
+            .clickable(interactionSource = updatePress, indication = null, enabled = actionable, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier
+                .heightIn(min = 26.dp)
+                .pressScale(updatePress, 0.95f, Aw.PillShape)
+                .clip(Aw.PillShape)
+                .background(Aw.Ready.copy(alpha = .14f))
+                .padding(horizontal = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(if (update.stage == UpdateStage.READY) Icons.Rounded.Check else Icons.Rounded.Download, null, tint = Aw.ReadyText, modifier = Modifier.size(13.dp))
+            Text(label, color = Aw.ReadyText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+    }
+}
+
+// ─────────────────────────────── Dictation ───────────────────────────────
+
+/** What the dictation screen says while it waits for the text. */
+private enum class WaitLabel(val title: String, val caption: String? = null) {
+    TRANSCRIBING("Transcribing"),
+    EDITING("Editing text"),
+    PREPARING("Preparing the edit model", "Normal after a break"),
+}
+
+@Composable
+internal fun DictationScreen(
+    recording: Boolean,
+    transcribing: Boolean,
+    level: Float,
+    transcriptionElapsedMillis: Long?,
+    lead: String,
+    target: String,
+    engine: TranscriptionEngine,
+    onFinish: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    BackHandler(onBack = onCancel)
+    val haptics = LocalHapticFeedback.current
+    var seconds by remember { mutableIntStateOf(0) }
+    LaunchedEffect(recording) {
+        if (!recording) return@LaunchedEffect
+        seconds = 0
+        while (true) { delay(1000); seconds += 1 }
+    }
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            .background(Aw.Bg)
+            .pointerInput(onCancel) {
+                // Tapping anywhere outside the controls cancels, as before.
+                detectTapGestures { haptics.performHapticFeedback(HapticFeedbackType.Reject); onCancel() }
+            },
+    ) {
+        val w = maxWidth
+        val h = maxHeight
+        Column(
+            Modifier.align(Alignment.TopCenter).padding(top = h * 0.115f).padding(horizontal = w * 0.16f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(lead, style = AwType.Micro, textAlign = TextAlign.Center)
+            if (target.isNotBlank()) {
+                if (LocalPrivacyMask.current) MaskedTextBlock(target, singleLine = true, lineHeight = 9.dp, centered = true)
+                else Text(target, style = AwType.Label.copy(color = Aw.Text, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        val finishInteractions = remember { MutableInteractionSource() }
+        DictationWaveform(
+            level = level,
+            transcribing = transcribing,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = h * 0.33f)
+                .size(w * 0.51f, h * 0.25f)
+                .clickable(interactionSource = finishInteractions, indication = null, enabled = recording, role = Role.Button) {
+                    haptics.performHapticFeedback(HapticFeedbackType.GestureEnd)
+                    onFinish()
+                }
+                .semantics { contentDescription = if (recording) "Finish and transcribe" else "Transcribing" },
+        )
+        Box(Modifier.align(Alignment.TopCenter).padding(top = h * 0.61f).padding(horizontal = w * 0.1f)) {
+            // Keep the last waiting label while the screen fades out, instead of flashing the recording timer.
+            val lastWait = remember { arrayOf<WaitLabel?>(null) }
+            if (recording) lastWait[0] = null
+            // This scope recomposes on every elapsed tick, so a notice also ends on its own if its result never arrives.
+            val editStage by EditModelStatus.stage.collectAsState()
+            if (transcribing) {
+                lastWait[0] = when (editStage?.takeIf { showsEditStage(it, android.os.SystemClock.elapsedRealtime()) }?.stage) {
+                    EditStage.PREPARING -> WaitLabel.PREPARING
+                    EditStage.EDITING -> WaitLabel.EDITING
+                    null -> WaitLabel.TRANSCRIBING
+                }
+            }
+            val wait = lastWait[0]
+            if (wait != null && !recording) {
+                val elapsed = transcriptionElapsedMillis?.let { " · ${formatTranscriptionElapsed(it)}" }.orEmpty()
+                // "Transcribing" turns into "Editing text" (or "Preparing the edit model") with a short rise and crossfade.
+                AnimatedContent(
+                    targetState = wait,
+                    transitionSpec = {
+                        (fadeIn(tween(260, delayMillis = 80, easing = AwEase)) + slideInVertically(tween(320, easing = AwEase)) { it / 3 })
+                            .togetherWith(fadeOut(tween(160)) + slideOutVertically(tween(200)) { -it / 3 })
+                    },
+                    contentAlignment = Alignment.TopCenter,
+                    label = "dictation wait label",
+                ) { label ->
+                    Column(
+                        Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite; contentDescription = label.title },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        // Tabular digits keep the centred label from shifting as the timer counts.
+                        val steady = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum")
+                        if (label.caption == null) Row(verticalAlignment = Alignment.CenterVertically) {
+                            ShimmerText(label.title, fontSize = 12.sp)
+                            Text(elapsed, style = AwType.Caption.merge(steady))
+                        } else {
+                            ShimmerText(label.title, fontSize = 12.sp)
+                            Text(label.caption + elapsed, style = AwType.Caption.merge(steady), textAlign = TextAlign.Center)
+                        }
+                    }
+                }
+            } else {
+                val engineName = when (engine) {
+                    TranscriptionEngine.BRIDGE_PHONON -> "Phonon"
+                    TranscriptionEngine.BRIDGE_BARK_CLEAN -> "Bark Clean"
+                    TranscriptionEngine.BRIDGE_FLUID_SPEECH_PRO -> "Fluid Speech Pro"
+                    TranscriptionEngine.DEVICE_SPEECH -> "Watch"
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("%d:%02d".format(seconds / 60, seconds % 60), color = Aw.Text, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
+                    Text("  ·  $engineName", style = AwType.Caption)
+                }
+            }
+        }
+        // ✕ sits left of ✓ while recording (centres ±26 dp); when ✓ fades out, ✕ glides to the middle.
+        val cancelX by animateDpAsState(if (recording) (-26).dp else 0.dp, tween(260, easing = AwEase), label = "cancel x")
+        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = h * 0.06f).size(100.dp, 48.dp), contentAlignment = Alignment.Center) {
+            AwCircleButton(Icons.Rounded.Close, "Cancel dictation", onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.Reject); onCancel()
+            }, modifier = Modifier.offset(x = cancelX), size = 42.dp, container = Aw.SurfaceHigh, bordered = false)
+            AnimatedVisibility(
+                visible = recording,
+                modifier = Modifier.offset(x = 26.dp),
+                enter = fadeIn(tween(200)) + scaleIn(tween(200), initialScale = .8f),
+                exit = fadeOut(tween(200)) + scaleOut(tween(200), targetScale = .8f),
+            ) {
+                AwCircleButton(Icons.Rounded.Check, "Finish and transcribe", onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.GestureEnd); onFinish()
+                }, size = 42.dp, container = Aw.Primary, content = Aw.OnPrimary, bordered = false)
+            }
+        }
+    }
+}
+
+// ─────────────────────────────── Reply ───────────────────────────────
+
+@Composable
+private fun ReplyChoiceScreen(
+    title: String,
+    talkAvailable: Boolean = true,
+    onTalk: () -> Unit,
+    onDictate: () -> Unit,
+    onType: () -> Unit,
+) {
+    Box(Modifier.fillMaxSize().background(Aw.Bg)) {
+        // The choice row sits across the widest chord, so only the title takes the round inset.
+        val narrow = LocalConfiguration.current.screenWidthDp < 210
+        Column(
+            Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text("Reply", style = AwType.Title)
+            if (title.isNotBlank()) {
+                if (LocalPrivacyMask.current) MaskedTextBlock(title, singleLine = true, lineHeight = 9.dp, centered = true, modifier = Modifier.padding(horizontal = roundHorizontalPadding() + 14.dp))
+                else Text(title, style = AwType.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = roundHorizontalPadding() + 14.dp))
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(if (narrow) 0.dp else 6.dp)) {
+                if (talkAvailable) ReplyChoice("Talk", Icons.Rounded.GraphicEq, primary = true, onClick = onTalk)
+                ReplyChoice("Dictate", Icons.Rounded.Mic, primary = !talkAvailable, onClick = onDictate)
+                ReplyChoice("Type", Icons.Rounded.Keyboard, primary = false, onClick = onType)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReplyChoice(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, primary: Boolean, onClick: () -> Unit) {
+    val interactions = remember { MutableInteractionSource() }
+    Column(
+        Modifier
+            .clip(Aw.CardShape)
+            .clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick)
+            .padding(horizontal = if (LocalConfiguration.current.screenWidthDp < 210) 2.dp else 4.dp, vertical = 4.dp)
+            .semantics(mergeDescendants = true) { contentDescription = "$label reply" },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier
+                .size(48.dp)
+                .pressScale(interactions, 0.92f, CircleShape)
+                .clip(CircleShape)
+                .background(if (primary) Aw.Primary else Aw.SurfaceRaised),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = if (primary) Aw.OnPrimary else Aw.Text, modifier = Modifier.size(21.dp))
+        }
+        Spacer(Modifier.height(5.dp))
+        Text(label, style = AwType.Label.copy(color = Aw.Text))
+    }
+}
+
+// ─────────────────────────────── Errors ───────────────────────────────
+
+@Composable
+private fun ErrorToast(message: String, initiallyOpen: Boolean, modifier: Modifier = Modifier) {
+    var open by rememberSaveable(message, initiallyOpen) { mutableStateOf(initiallyOpen) }
+    val presentation = errorDetailPresentation(message)
+    Row(
+        modifier
+            .padding(horizontal = 36.dp)
+            .errorSurface(Aw.PillShape)
+            .clickable(role = Role.Button) { open = true }
+            .padding(start = 5.dp, end = 10.dp, top = 5.dp, bottom = 5.dp)
+            .semantics { contentDescription = presentation.contentDescription },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        ErrorGlyph(18.dp)
+        Text(presentation.fullText, color = Aw.ErrorSoft, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+    if (open) ErrorDetailDialog(title = "Error details", message = presentation.fullText, onDismiss = { open = false })
+}

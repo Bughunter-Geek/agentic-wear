@@ -1,0 +1,32 @@
+{
+  "name": "agentic-wear-feedback",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-28",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "FEEDBACK_RATE_LIMIT",
+        "class_name": "FeedbackRateLimit"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["FeedbackRateLimit"]
+    }
+  ],
+  "vars": {
+    "GITHUB_OWNER": "Bughunter-Geek",
+    "GITHUB_REPO": "agentic-wear",
+    "FEEDBACK_PUBLIC_ORIGIN": ""
+  },
+  // Optional KV namespace (works on Cloudflare free tier) or R2 bucket for Watch/Chrome screenshots and clips:
+  // "kv_namespaces": [{ "binding": "FEEDBACK_MEDIA_KV", "id": "<your-kv-namespace-id>" }],
+  // "r2_buckets": [{ "binding": "FEEDBACK_MEDIA", "bucket_name": "agentic-wear-feedback-media" }]
+  "observability": {
+    "enabled": true,
+    "logs": { "head_sampling_rate": 1 }
+  }
+}

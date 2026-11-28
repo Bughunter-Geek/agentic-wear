@@ -1,8 +1,11 @@
+import { readPrivateApk, testerUpdateRoute } from "./private-update";
+import { relayCapacityResponse } from "./relay-capacity";
 import { ZodError } from "zod";
 import { deriveCredential, secureEqual, sha256Hex } from "./crypto";
-import { wakeWatch } from "./fcm";
+import { WakeFailure, wakeTargetForNewEnvelope, wakeWatch, type WakeDiagnostics } from "./fcm";
 import { PairAdmissionError } from "./pair-admission";
 import { PairRelayError } from "./pair-relay";
+import { MAX_ENVELOPE_BODY_BYTES } from "./limits";
 import {
   ackSchema,
   bridgePairingProofSchema,
@@ -16,14 +19,12 @@ import {
 export { PairAdmission } from "./pair-admission";
 export { PairRelay } from "./pair-relay";
 
-const JSON_LIMIT = 800 * 1_024;
-
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const requestId = crypto.randomUUID();
     const startedAt = Date.now();
     try {
-      const response = await route(request, env);
+      const response = await route(request, env, ctx);
       log("info", "request completed", {
         requestId,
         method: request.method,
@@ -33,7 +34,8 @@ export default {
       });
       return secureResponse(response);
     } catch (error) {
-      const status = statusOf(error);
+      const capacityResponse = relayCapacityResponse(error, requestId);
+      const status = capacityResponse?.status ?? statusOf(error);
       const publicMessage = error instanceof ZodError
         ? "Invalid request"
         : status >= 500 ? "Relay request failed" : errorMessage(error);
@@ -44,12 +46,12 @@ export default {
         status,
         error: errorMessage(error),
       });
-      return secureResponse(Response.json({ error: publicMessage, requestId }, { status }));
+      return secureResponse(capacityResponse ?? Response.json({ error: publicMessage, requestId }, { status }));
     }
   },
 } satisfies ExportedHandler<Env>;
 
-async function route(request: Request, env: Env): Promise<Response> {
+async function route(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   if (request.method === "GET" && url.pathname === "/health") {
     return Response.json({ ok: true, service: "agentic-wear-relay", version: 1 });
@@ -113,6 +115,43 @@ async function route(request: Request, env: Env): Promise<Response> {
     throw new HttpError(401, "Not authorized");
   }
   const stub = env.PAIR_RELAY.getByName(pairId);
+  if (request.method === "POST" && action === "revoke-device") {
+    await stub.revokeDevice(credential);
+    return Response.json({ revoked: true }, { headers: { "Cache-Control": "no-store" } });
+  }
+  const testerRoute = testerUpdateRoute(action);
+
+  if (request.method === "PUT" && testerRoute?.kind === "release") {
+    if (request.headers.get("X-Update-Tester-Capable") !== "true" || request.headers.get("X-Update-Track") !== testerRoute.track)
+      throw new HttpError(400, "A tester-capable artifact for this track is required");
+    let bytes: ArrayBuffer;
+    try { bytes = await readPrivateApk(request); } catch { throw new HttpError(413, "Private APK is empty or too large"); }
+    await stub.publishPrivateUpdate(credential, {
+      versionCode: Number(request.headers.get("X-Update-Version-Code")),
+      versionName: request.headers.get("X-Update-Version-Name") ?? "",
+      sha256: request.headers.get("X-Update-Sha256") ?? "",
+      apkSize: bytes.byteLength,
+      expiresAt: Number(request.headers.get("X-Update-Expires-At")),
+      testerCapable: true,
+      updateTrack: testerRoute.track,
+    }, bytes, testerRoute.track);
+    return Response.json({ published: true, private: true }, { status: 201 });
+  }
+  if (request.method === "DELETE" && testerRoute?.kind === "release") {
+    await stub.revokePrivateUpdate(credential, testerRoute.track);
+    return new Response(null, { status: 204 });
+  }
+  if (request.method === "GET" && testerRoute?.kind === "manifest") {
+    const manifest = await stub.privateUpdateManifest(credential, testerRoute.track);
+    if (!manifest) throw new HttpError(404, "No private update");
+    const trackPath = testerRoute.track === "public" ? "/public" : "";
+    return Response.json({ ...manifest, apkUrl: `${url.origin}/v1/pairs/${pairId}/private-update${trackPath}/apk/${manifest.sha256}` });
+  }
+  if (request.method === "GET" && testerRoute?.kind === "apk") {
+    const bytes = await stub.privateUpdateApk(credential, testerRoute.digest!, testerRoute.track);
+    if (!bytes) throw new HttpError(404, "No private update");
+    return new Response(bytes, { headers: { "Content-Type": "application/vnd.android.package-archive", "Cache-Control": "private, no-store", "Content-Length": String(bytes.byteLength) } });
+  }
 
   if (request.method === "GET" && action === "bridge") return stub.fetch(request);
   if (request.method === "GET" && action === "status") return Response.json(await stub.pairingStatus(credential));
@@ -131,17 +170,24 @@ async function route(request: Request, env: Env): Promise<Response> {
     return Response.json({ paired: true });
   }
   if (request.method === "POST" && action === "to-watch") {
-    const envelope = wireEnvelopeSchema.parse(await readJson(request, JSON_LIMIT));
+    const envelope = wireEnvelopeSchema.parse(await readJson(request, MAX_ENVELOPE_BODY_BYTES));
     if (envelope.sender !== "bridge" || envelope.recipient !== "watch") throw new HttpError(400, "Envelope direction is invalid");
     const result = await stub.enqueueToWatch(credential, envelope);
-    if (result.fcmInstallationId) await wakeWatch(env, result.fcmInstallationId, pairId);
-    return Response.json({ accepted: true, inserted: result.inserted }, { status: 202 });
+    // `wake: false` is a bridge routing hint for bulk updates: the envelope is still stored for the next inbox fetch.
+    const quiet = envelope.wake === false;
+    if (quiet && result.inserted) log("info", "inbox.wake.skipped", {});
+    const wakeTarget = quiet ? null : wakeTargetForNewEnvelope(result.fcmInstallationId, result.inserted);
+    return acknowledgeStoredEnvelope(result.inserted, ctx,
+      wakeTarget ? () => wakeWatch(env, wakeTarget, pairId, envelope) : undefined);
   }
   if (request.method === "POST" && action === "to-bridge") {
-    const envelope = wireEnvelopeSchema.parse(await readJson(request, JSON_LIMIT));
+    const envelope = wireEnvelopeSchema.parse(await readJson(request, MAX_ENVELOPE_BODY_BYTES));
     if (envelope.sender !== "watch" || envelope.recipient !== "bridge") throw new HttpError(400, "Envelope direction is invalid");
     const delivered = await stub.sendToBridge(credential, envelope);
-    if (!delivered) throw new HttpError(503, "The bridge is offline");
+    if (!delivered) return Response.json({
+      error: "The Cloud Receiver is temporarily disconnected. This request was not delivered. Wait a moment, then try again.",
+      code: "bridge_offline",
+    }, { status: 503, headers: { "Retry-After": "2" } });
     return Response.json({ accepted: true }, { status: 202 });
   }
   if (request.method === "GET" && action === "inbox") {
@@ -159,8 +205,34 @@ async function route(request: Request, env: Env): Promise<Response> {
   throw new HttpError(404, "Not found");
 }
 
+/** Durable enqueue has already completed. Wake latency/failure must not hold its ACK or retry it. */
+export function acknowledgeStoredEnvelope(
+  inserted: boolean, ctx: Pick<ExecutionContext, "waitUntil">, wake?: () => Promise<WakeDiagnostics | void>,
+): Response {
+  if (wake) {
+    const started = performance.now();
+    ctx.waitUntil(Promise.resolve().then(wake).then((diagnostics) => {
+      log("info", "inbox.wake.timing", { wakeMs: Math.round(performance.now() - started), success: 1, ...wakeFields(diagnostics) });
+    }).catch((error: unknown) => {
+      // Never include credentials, identifiers, audio or transcript content in wake diagnostics.
+      const known = error instanceof WakeFailure ? error.diagnostics : null;
+      const failure: Record<string, string | number> = error instanceof WakeFailure
+        ? { stage: error.stage, httpStatus: error.httpStatus, fcmErrorCode: error.fcmErrorCode ?? "none" }
+        : {};
+      log("error", "inbox.wake.timing", { wakeMs: Math.round(performance.now() - started), success: 0, ...wakeFields(known), ...failure });
+    }));
+  }
+  return Response.json({ accepted: true, inserted }, { status: 202 });
+}
+
+export function wakeFields(diagnostics: WakeDiagnostics | void | null): Record<string, number> {
+  return diagnostics ? { envelopeAttached: diagnostics.envelopeAttached ? 1 : 0, envelopeChars: diagnostics.envelopeChars } : {};
+}
+
 function roleForAction(action: string): "bridge" | "watch" | null {
-  if (["bridge", "status", "confirm-bridge", "to-watch"].includes(action)) return "bridge";
+  const testerRoute = testerUpdateRoute(action);
+  if (testerRoute) return testerRoute.kind === "release" ? "bridge" : "watch";
+  if (["bridge", "status", "confirm-bridge", "to-watch", "revoke-device"].includes(action)) return "bridge";
   if (["watch-status", "confirm-watch", "to-bridge", "inbox", "ack", "registration"].includes(action)) {
     return "watch";
   }

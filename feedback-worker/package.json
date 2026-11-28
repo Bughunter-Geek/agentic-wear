@@ -1,0 +1,13 @@
+{
+  "name": "@agentic-wear/feedback-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "check": "node ../bridge/node_modules/typescript/bin/tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

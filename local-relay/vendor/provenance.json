@@ -1,0 +1,6 @@
+{
+  "source": "Self-hosted workerd bundle used with Agentic Wear Watch build 384",
+  "sha256": "7f48e46e89f5f70fb93dcaa70af6073dcb50437df6ec6a61314b4565c2e6791d",
+  "zodVersion": "4.6.7",
+  "note": "server.mjs verifies this file before startup. The separate relay/ directory contains the Cloudflare deployment source."
+}

@@ -34,23 +34,40 @@ install -d -m 0700 "$signing_dir"
 temporary_dir=$(mktemp -d "$signing_dir/.signing-setup.XXXXXX")
 trap 'rm -rf -- "$temporary_dir"' EXIT
 temporary_key="$temporary_dir/release.jks"
-password=$(openssl rand -base64 36 | tr -d '\n')
+umask 077
+password_file="$temporary_dir/password"
+openssl rand -base64 36 > "$password_file"
 
 keytool -genkeypair -noprompt \
     -keystore "$temporary_key" \
     -storetype PKCS12 \
-    -storepass "$password" \
-    -keypass "$password" \
+    -storepass:file "$password_file" \
+    -keypass:file "$password_file" \
     -alias "$key_alias" \
     -keyalg RSA \
     -keysize 4096 \
     -validity 10000 \
     -dname "CN=Agentic Wear, OU=Release, O=Bughunter Geek, C=DE" >/dev/null
 
-security add-generic-password -U \
-    -s "$keychain_service" \
-    -a "$keychain_account" \
-    -w "$password" >/dev/null
+# security reads a hidden password from its terminal. Keep it out of process arguments.
+AW_SIGN_SERVICE="$keychain_service" AW_SIGN_ACCOUNT="$keychain_account" /usr/bin/expect -c '
+    log_user 0
+    set timeout 15
+    if {[gets stdin password] < 1} { exit 1 }
+    spawn /usr/bin/security add-generic-password -U -s $env(AW_SIGN_SERVICE) -a $env(AW_SIGN_ACCOUNT) -w
+    expect {
+        -re {(?i)password.*:} {send -- "$password\r"}
+        timeout {exit 1}
+        eof {exit 1}
+    }
+    expect {
+        -re {(?i)password.*:} {send -- "$password\r"}
+        timeout {exit 1}
+        eof {exit 1}
+    }
+    expect eof
+    exit [lindex [wait] 3]
+' < "$password_file"
 
 install -m 0600 "$temporary_key" "$signing_file"
 

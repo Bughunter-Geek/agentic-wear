@@ -1,6 +1,6 @@
 # Full-duplex companion for cloud chats
 
-Normal cloud chats currently lack a native call control in the observed client. Agentic Wear uses a private, temporary Codex v3 WebRTC voice session to speak with the caller and forward substantive requests to the selected cloud chat. The Watch owns microphone/speaker media; on-device transcription and read-aloud are not a fallback.
+For ordinary cloud chats, the Mac companion can open a temporary Codex WebRTC voice session. The Watch supplies microphone and speaker audio. Completed spoken user turns can be forwarded as text to the selected cloud chat, including greetings or clarifications. The selected chat can retain them after you hang up. Local dictation and read-aloud are separate features.
 
 Each call binds one cloud destination. A single dynamic tool sends text with no model or effort overrides. Current cloud model/settings/history remain in that cloud chat. The companion runs on its own native App Server connection, uses an ephemeral thread, disables inherited MCP/App/shell/image/agent tools, and uses a read-only sandbox. It refuses a non-OpenAI inherited provider. Conversation context is bounded role-bearing data, separate from developer instructions.
 

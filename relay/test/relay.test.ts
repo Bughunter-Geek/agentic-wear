@@ -11,6 +11,19 @@ const watchProof = "A".repeat(43);
 const bridgeProof = "B".repeat(43);
 
 describe("PairRelay", () => {
+  it("revokes a paired device and retires its existing credentials", async ({ expect }) => {
+    const pair = await readyPair("revoke");
+    const url = `https://relay.test/v1/pairs/${pair.pairId}`;
+    const response = await post(`/v1/pairs/${pair.pairId}/revoke-device`, {}, pair.bridgeCredential);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(await response.json()).toEqual({ revoked: true });
+    for (const [action, credential] of [["status", pair.bridgeCredential], ["watch-status", pair.watchCredential]] as const) {
+      const status = await exports.default.fetch(`${url}/${action}`, { headers: { Authorization: `Bearer ${credential}` } });
+      expect(status.status).toBe(401);
+    }
+  });
+
   it("completes the mutual-proof handshake through the public API", async ({ expect }) => {
     const pairId = await sha256Base64Url(`route-handshake-${crypto.randomUUID()}`);
     const start = await post("/v1/pair/start", { pairId, bridgePublicKey }, "test-bootstrap-secret-that-is-long-enough");
@@ -128,6 +141,60 @@ describe("PairRelay", () => {
     expect(await pair.relay.fetchInbox(pair.watchCredential)).toEqual([]);
   });
 
+  it("drains a byte-bounded inbox through authenticated HTTP reads and acknowledgements", async ({ expect }) => {
+    const pair = await readyPair("bounded-inbox");
+    const ids: string[] = [];
+    for (let n = 0; n < 50; n++) {
+      const envelope = testEnvelope(`batch-${n}`, "A".repeat(40000), Date.now() + n);
+      ids.push(envelope.messageId);
+      await pair.relay.enqueueToWatch(pair.bridgeCredential, envelope);
+    }
+    const read = () => exports.default.fetch(`https://relay.test/v1/pairs/${pair.pairId}/inbox`, {
+      headers: { Authorization: `Bearer ${pair.watchCredential}` },
+    });
+    const first = await read(); const text = await first.text();
+    expect(first.status).toBe(200);
+    expect(new TextEncoder().encode(text).byteLength).toBeLessThanOrEqual(768 * 1024);
+    const initial = JSON.parse(text).messages as WireEnvelope[];
+    expect(initial.length).toBeGreaterThan(0); expect(initial.length).toBeLessThan(50);
+    expect((await (await read()).json() as {messages: WireEnvelope[]}).messages).toEqual(initial);
+    const delivered: string[] = [];
+    for (let round = 0; round < 5; round++) {
+      const response = await read(); const raw = await response.text();
+      expect(new TextEncoder().encode(raw).byteLength).toBeLessThanOrEqual(768 * 1024);
+      const messages = (JSON.parse(raw) as { messages: WireEnvelope[] }).messages;
+      if (!messages.length) break;
+      const batchIds = messages.map(m => m.messageId); delivered.push(...batchIds);
+      expect((await post(`/v1/pairs/${pair.pairId}/ack`, { messageIds: batchIds }, pair.watchCredential)).status).toBe(200);
+    }
+    expect(delivered).toEqual(ids);
+    expect(await pair.relay.fetchInbox(pair.watchCredential)).toEqual([]);
+    const unauthorized = await exports.default.fetch(`https://relay.test/v1/pairs/${pair.pairId}/inbox`, {
+      headers: { Authorization: `Bearer ${pair.bridgeCredential}` },
+    });
+    expect(unauthorized.status).toBe(401);
+  });
+
+  it("rejects new oversized Watch envelopes and retains legacy oversized data", async ({ expect }) => {
+    const pair = await readyPair("oversized-inbox");
+    const large = testEnvelope("large", "A".repeat(800000), Date.now());
+    const rejected = await post(`/v1/pairs/${pair.pairId}/to-watch`, large, pair.bridgeCredential);
+    expect(rejected.status).toBe(413);
+    expect(await pair.relay.fetchInbox(pair.watchCredential)).toEqual([]);
+    await runInDurableObject(pair.relay, async (_instance, state) => {
+      state.storage.sql.exec("INSERT INTO inbox (message_id, sent_at, expires_at, envelope) VALUES (?, ?, ?, ?)",
+        large.messageId, large.sentAt, Date.now()+60000, JSON.stringify(large));
+    });
+    const response = await exports.default.fetch(`https://relay.test/v1/pairs/${pair.pairId}/inbox`, {
+      headers: { Authorization: `Bearer ${pair.watchCredential}` },
+    });
+    expect(response.status).toBe(409);
+    expect((await response.text()).length).toBeLessThan(1024);
+    await runInDurableObject(pair.relay, async (_instance, state) => {
+      expect(state.storage.sql.exec<{envelope: string}>("SELECT envelope FROM inbox").one().envelope).toBe(JSON.stringify(large));
+    });
+  });
+
   it("rejects relay-side watch-key and transcript substitution", async ({ expect }) => {
     const pair = await createPendingPair("pair-substitution-rejection");
     await runInDurableObject(pair.relay, async (relay) => {
@@ -217,6 +284,30 @@ describe("PairRelay", () => {
       nonce: "MTIzNDU2Nzg5MDEy",
       ciphertext: "b3BhcXVlLWNpcGhlcnRleHQ=",
     })).toBe(false);
+    const envelope = {
+      version: 1, messageId: "watch-request-route", sender: "watch", recipient: "bridge",
+      sentAt: Date.now(), nonce: "MTIzNDU2Nzg5MDEy", ciphertext: "b3BhcXVlLWNpcGhlcnRleHQ=",
+    };
+    const response = await post(`/v1/pairs/${pair.pairId}/to-bridge`, envelope, pair.watchCredential);
+    expect(response.status).toBe(503);
+    expect(response.headers.get("Retry-After")).toBe("2");
+    expect(await response.json()).toEqual({
+      error: "The Cloud Receiver is temporarily disconnected. This request was not delivered. Wait a moment, then try again.",
+      code: "bridge_offline",
+    });
+    const connected = await exports.default.fetch(`https://relay.test/v1/pairs/${pair.pairId}/bridge`, {
+      headers: { Authorization: `Bearer ${pair.bridgeCredential}`, Upgrade: "websocket" },
+    });
+    const socket = connected.webSocket!;
+    socket.accept();
+    const received = new Promise<unknown>((resolve) => socket.addEventListener("message", event => {
+      const value = JSON.parse(String(event.data));
+      if (value.type === "envelope") resolve(value.envelope);
+    }));
+    expect((await post(`/v1/pairs/${pair.pairId}/to-bridge`, envelope, pair.watchCredential)).status).toBe(202);
+    expect(await received).toEqual(envelope);
+    socket.close(1000, "Test complete");
+
   });
 
   it("never reinitializes an established pair after its original code deadline", async ({ expect }) => {
@@ -344,4 +435,16 @@ function requiredString(value: Record<string, unknown>, key: string): string {
   const result = value[key];
   if (typeof result !== "string") throw new Error(`Expected ${key} to be a string`);
   return result;
+}
+
+function testEnvelope(messageId: string, ciphertext: string, sentAt: number): WireEnvelope {
+  return {version:1, messageId, sender:"bridge", recipient:"watch", sentAt,
+    nonce:"MTIzNDU2Nzg5MDEy", ciphertext};
+}
+async function readyPair(label: string) {
+  const pair = await createPendingPair(label);
+  await pair.relay.beginPairing({pairId:pair.pairId, watchPublicKey, fcmInstallationId:null, now:Date.now()});
+  await pair.relay.confirmWatch(pair.watchCredential, watchProof, Date.now());
+  await pair.relay.confirmBridge(pair.bridgeCredential, {watchPublicKey,watchProof,bridgeProof,now:Date.now()});
+  return pair;
 }

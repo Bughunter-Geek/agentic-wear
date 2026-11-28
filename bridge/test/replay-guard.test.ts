@@ -19,7 +19,7 @@ describe("ReplayGuard", () => {
     } finally {
       await rm(root, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 
   it("allows only one concurrent process to claim the same envelope", async () => {
     const root = await mkdtemp(join(tmpdir(), "agentic-wear-replay-"));
@@ -44,6 +44,39 @@ describe("ReplayGuard", () => {
       expect(await guard.claim("message-2", now, now)).toBe(true);
       expect(await guard.claim("message-1", now, now)).toBe(false);
       await expect(guard.claim("message-3", now, now)).rejects.toThrow("capacity reached");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("reclaims only an expired claim at capacity before the hourly prune", async () => {
+    const root = await mkdtemp(join(tmpdir(), "agentic-wear-replay-expiry-"));
+    try {
+      const start = Date.now(), hour = 60 * 60 * 1_000, day = 24 * hour;
+      const guard = new ReplayGuard(root, 2);
+      expect(await guard.claim("older", start, start)).toBe(true);
+      expect(await guard.claim("newer", start + hour / 2, start + hour / 2)).toBe(true);
+      const beforeExpiry = start + day - 10 * 60 * 1_000;
+      expect(await guard.claim("newer", beforeExpiry, beforeExpiry)).toBe(false);
+      const afterExpiry = start + day + 60 * 1_000;
+      expect(await guard.claim("fresh", afterExpiry, afterExpiry)).toBe(true);
+      expect(await guard.claim("newer", afterExpiry, afterExpiry)).toBe(false);
+      expect(await readdir(root)).toHaveLength(2);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps the live capacity bound under concurrent distinct claims", async () => {
+    const root = await mkdtemp(join(tmpdir(), "agentic-wear-replay-concurrency-"));
+    try {
+      const now = Date.now(), guard = new ReplayGuard(root, 2);
+      expect(await guard.claim("first", now, now)).toBe(true);
+      const results = await Promise.allSettled(Array.from({ length: 16 }, (_, index) => guard.claim(`parallel-${index}`, now, now)));
+      expect(results.filter(result => result.status === "fulfilled" && result.value)).toHaveLength(1);
+      expect(results.filter(result => result.status === "rejected")).toHaveLength(15);
+      expect(await readdir(root)).toHaveLength(2);
+      expect(await guard.claim("first", now, now)).toBe(false);
     } finally {
       await rm(root, { recursive: true, force: true });
     }

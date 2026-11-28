@@ -1,7 +1,12 @@
 import { webcrypto } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { CryptoBox, generateBridgeKeyPair } from "../src/crypto-box.js";
-import type { WireEnvelope } from "../src/schemas.js";
+import {
+  MAX_AUDIO_BASE64_CHARS,
+  MAX_INBOUND_CIPHERTEXT_BYTES,
+  MAX_RELAY_MESSAGE_BYTES,
+} from "../src/limits.js";
+import { wireEnvelopeSchema, type WireEnvelope } from "../src/schemas.js";
 
 const cryptoApi = webcrypto as Crypto;
 const encoder = new TextEncoder();
@@ -55,6 +60,96 @@ describe("CryptoBox", () => {
       Date.now() + 5 * 60 * 1_000 + 1_000,
     );
     await expect(box.decrypt(future)).rejects.toThrow("timestamp is outside");
+  });
+
+  it("authenticates expired saved evidence for read-only receipts while retaining the normal execution TTL", async () => {
+    const bridge=await generateBridgeKeyPair(), watch=await generateTestKeyPair();
+    const pairId="saved-receipt-pair";
+    const box=new CryptoBox(pairId,bridge.privateKeyMaterial,bridge.publicKeyBase64,watch.publicKeyBase64);
+    const original={version:1,kind:"turn.submit",requestId:"old-send",threadId:"chat",text:"Kept prompt",effort:"medium"};
+    const envelope=await encryptAsWatch(pairId,watch.privateKeyBase64,bridge.publicKeyBase64,original,Date.now()-3*86_400_000);
+    await expect(box.decrypt(envelope)).rejects.toThrow("timestamp is outside");
+    await expect(box.decryptSavedForReceipt(envelope)).resolves.toEqual(original);
+    await expect(box.decryptSavedForReceipt({...envelope,sentAt:envelope.sentAt+1})).rejects.toThrow();
+    await expect(box.decryptSavedForReceipt({...envelope,sender:"bridge",recipient:"watch"})).rejects.toThrow("route");
+    const changedPair=new CryptoBox("different-pair",bridge.privateKeyMaterial,bridge.publicKeyBase64,watch.publicKeyBase64);
+    await expect(changedPair.decryptSavedForReceipt(envelope)).rejects.toThrow();
+    const future=await encryptAsWatch(pairId,watch.privateKeyBase64,bridge.publicKeyBase64,original,Date.now()+6*60_000);
+    await expect(box.decryptSavedForReceipt(future)).rejects.toThrow("future");
+    await expect(box.decrypt(envelope)).rejects.toThrow("timestamp is outside");
+  });
+
+  it("seals pending prompts for local crash-safe storage", async () => {
+    const bridge = await generateBridgeKeyPair();
+    const watch = await generateTestKeyPair();
+    const box = new CryptoBox(
+      "pair-id-for-local-pending-test-0000000000",
+      bridge.privateKeyMaterial,
+      bridge.publicKeyBase64,
+      watch.publicKeyBase64,
+    );
+    const payload = {
+      requestId: "watch-pending-1",
+      threadId: "thread-1",
+      text: "Keep this private prompt encrypted.",
+      model: "gpt-5.6-luna",
+      effort: "max",
+      createdAt: 1_787_900_000_000,
+    };
+
+    const sealed = await box.sealLocal(payload.requestId, payload);
+
+    expect(sealed.ciphertext).not.toContain(payload.text);
+    await expect(box.openLocal(payload.requestId, sealed)).resolves.toEqual(payload);
+    await expect(box.openLocal("different-request", sealed)).rejects.toThrow();
+  });
+
+  it("decrypts a maximum bounded four-minute transcription request", async () => {
+    const bridge = await generateBridgeKeyPair();
+    const watch = await generateTestKeyPair();
+    const pairId = "pair-id-for-four-minute-audio-test-0000000";
+    const box = new CryptoBox(pairId, bridge.privateKeyMaterial, bridge.publicKeyBase64, watch.publicKeyBase64);
+    const envelope = await encryptAsWatch(
+      pairId,
+      watch.privateKeyBase64,
+      bridge.publicKeyBase64,
+      {
+        version: 1,
+        kind: "transcription.create",
+        requestId: "four-minute-request",
+        audioBase64: "A".repeat(MAX_AUDIO_BASE64_CHARS),
+        mimeType: "audio/aac",
+        threadId: null,
+      },
+    );
+
+    expect(wireEnvelopeSchema.safeParse(envelope).success).toBe(true);
+    expect(Buffer.byteLength(JSON.stringify({ type: "envelope", envelope }), "utf8"))
+      .toBeLessThanOrEqual(MAX_RELAY_MESSAGE_BYTES);
+    const decoded = await box.decrypt(envelope) as { audioBase64: string };
+    expect(decoded.audioBase64).toHaveLength(MAX_AUDIO_BASE64_CHARS);
+  });
+
+  it("rejects ciphertext larger than the explicit inbound bound", async () => {
+    const bridge = await generateBridgeKeyPair();
+    const watch = await generateTestKeyPair();
+    const box = new CryptoBox(
+      "pair-id-for-envelope-limit-test-000000000",
+      bridge.privateKeyMaterial,
+      bridge.publicKeyBase64,
+      watch.publicKeyBase64,
+    );
+    const envelope: WireEnvelope = {
+      version: 1,
+      messageId: "oversized-watch-message",
+      sender: "watch",
+      recipient: "bridge",
+      sentAt: Date.now(),
+      nonce: Buffer.alloc(12).toString("base64"),
+      ciphertext: Buffer.alloc(MAX_INBOUND_CIPHERTEXT_BYTES + 1).toString("base64"),
+    };
+
+    await expect(box.decrypt(envelope)).rejects.toThrow("Envelope is too large");
   });
 });
 

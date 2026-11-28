@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Agentic Wear</title>
+<style>
+:root{--bg:#fff;--card:#f5f6f8;--line:#e3e5ea;--text:#16181d;--muted:#5f6675;--accent:#2f6df6;--on-accent:#fff;
+  --ok:#157347;--ok-bg:#e6f4ec;--warn:#8a5300;--warn-bg:#fff2d9;--err:#b3261e;--err-bg:#fdebea;--idle-bg:#eceef2}
+@media (prefers-color-scheme:dark){:root{--bg:#16181d;--card:#1e2128;--line:#2d313a;--text:#eceef2;--muted:#9aa1af;--accent:#8ab4ff;--on-accent:#0b1020;
+  --ok:#5ad08c;--ok-bg:#15271e;--warn:#f2b24a;--warn-bg:#2a2311;--err:#ff8a84;--err-bg:#2b1715;--idle-bg:#252932}}
+*{box-sizing:border-box}
+body{margin:0;width:332px;padding:11px 13px;background:var(--bg);color:var(--text);font:12px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{display:flex;align-items:center;gap:8px;margin:0 2px 9px}
+header img{width:26px;height:26px;border-radius:7px;display:block}
+h1{font-size:14px;line-height:1.15;margin:0;font-weight:650;letter-spacing:-.01em}
+header small{display:block;color:var(--muted);font-size:11px;margin-top:1px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 11px;margin:0 0 8px}
+section:last-of-type{margin-bottom:0}
+h2{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin:0 0 5px;font-weight:600}
+p{margin:0 0 7px;color:var(--muted)}
+button{font:inherit;font-size:12.5px;font-weight:600;width:100%;height:31px;padding:0 10px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--text);cursor:pointer;transition:border-color .12s,background .12s}
+button:hover{border-color:var(--muted)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+button.primary:hover{filter:brightness(1.06)}
+button.quiet{background:transparent;color:var(--muted);font-weight:500}
+.actions{display:flex;gap:8px}
+.actions .primary{flex:1.5}.actions .quiet{flex:1}
+#status{position:relative;margin:0 0 7px;padding:7px 10px 7px 29px;min-height:36px;border-radius:9px;background:var(--idle-bg);color:var(--text);white-space:pre-line}
+#status::first-line{font-weight:650}
+#status::before{content:"";position:absolute;left:10px;top:11px;width:9px;height:9px;border-radius:50%;background:var(--muted)}
+#status[data-tone=ok]{background:var(--ok-bg)}#status[data-tone=ok]::before{background:var(--ok)}
+#status[data-tone=warn]{background:var(--warn-bg)}#status[data-tone=warn]::before{background:var(--warn)}
+#status[data-tone=error]{background:var(--err-bg)}#status[data-tone=error]::before{background:var(--err)}
+#codex-status{margin:6px 0 0;font-size:11.5px}
+#codex-status:empty{display:none}
+#live-status{margin:-1px 0 7px;font-size:11.5px;color:var(--muted)}
+#live-status[data-tone=ok]{color:var(--ok)}
+#live-status[data-tone=warn]{color:var(--warn)}
+#live-status[data-tone=error]{color:var(--err)}
+#live-status:empty{display:none}
+.notice{margin:0 0 8px;padding:8px 9px;border-radius:9px;background:var(--warn-bg);color:var(--warn);font-size:11.5px}
+.notice[hidden]{display:none}
+.notice p{margin:0 0 6px;color:var(--warn)}
+.notice button{height:30px}
+#open-dot{margin-bottom:6px}
+.toggle-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;padding-top:8px;border-top:1px solid var(--line);cursor:pointer}
+.toggle-copy{display:flex;flex-direction:column;min-width:0;gap:2px}
+.toggle-title{font-size:12px;font-weight:600;color:var(--text);line-height:1.25}
+.toggle-hint{font-size:11px;color:var(--muted);line-height:1.25}
+.switch{flex:none;appearance:none;-webkit-appearance:none;position:relative;width:34px;height:20px;margin:0;border-radius:999px;background:var(--line);border:1px solid transparent;cursor:pointer;transition:background .15s,border-color .15s}
+.switch::before{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--bg);box-shadow:0 1px 2px rgba(0,0,0,.22);transition:transform .15s}
+.switch:checked{background:var(--accent)}
+.switch:checked::before{transform:translateX(14px);background:var(--on-accent)}
+.switch:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.footer-tools{margin-top:7px;display:flex;flex-direction:column;gap:6px}
+.footer-links{display:flex;gap:6px}
+.footer-links button{flex:1}
+#copy-feedback{margin:2px 0 0;font-size:11.5px;color:var(--ok);text-align:center}
+#copy-feedback:empty{display:none}
+.feedback-panel{margin-top:8px}
+.feedback-panel[hidden]{display:none}
+.feedback-note{width:100%;min-height:66px;padding:7px 9px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--text);font:inherit;font-size:12px;resize:vertical;margin:0 0 6px}
+.feedback-note:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.feedback-check{display:flex;align-items:center;gap:6px;margin:0 0 7px;font-size:11.5px;color:var(--muted);cursor:pointer}
+.feedback-file-row{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0 0 7px;font-size:11px;color:var(--muted)}
+.feedback-file-row input{font-size:11px;max-width:100%;color:var(--muted)}
+#feedback-status{margin:6px 0 0;font-size:11.5px;color:var(--muted)}
+#feedback-status[data-tone=ok]{color:var(--ok)}
+#feedback-status[data-tone=warn]{color:var(--warn)}
+#feedback-status[data-tone=error]{color:var(--err)}
+#feedback-status:empty{display:none}
+</style>
+<header>
+  <img src="icons/icon-32.png" alt="">
+  <div><h1>Agentic Wear</h1><small id="version">Receiver</small></div>
+</header>
+<section>
+  <h2>Codex</h2>
+  <p>Keep Codex open in Chrome. Choose chats on your watch; the receiver reuses its tabs automatically.</p>
+  <button id="open-codex">Open Codex</button>
+  <p id="codex-status" role="status"></p>
+</section>
+<section>
+  <h2>Dot voice</h2>
+  <p id="status" role="status" data-tone="idle">Checking local selection…</p>
+  <p id="live-status" role="status"></p>
+  <div id="refresh-banner" class="notice" hidden>
+    <p id="refresh-text"></p>
+    <button id="refresh-dot" class="primary">Refresh Dot tab</button>
+  </div>
+  <p>Open your Dot page, then select it here. The selection stays in this browser, and your companion must be set up for the same Dot.</p>
+  <button id="open-dot">Open / Reconnect Dot</button>
+  <div class="actions">
+    <button id="connect" class="primary" hidden>Connect this Dot</button>
+    <button id="disconnect" class="quiet">Disconnect</button>
+  </div>
+  <label class="toggle-row" for="auto-refresh-toggle">
+    <span class="toggle-copy">
+      <span class="toggle-title">Safe auto-refresh on extension updates</span>
+      <small id="auto-refresh-hint" class="toggle-hint">Refreshes your Dot via chatgpt.com/dots/ after updates when the tab is idle.</small>
+    </span>
+    <input id="auto-refresh-toggle" class="switch" type="checkbox" role="switch" checked>
+  </label>
+</section>
+<div class="footer-tools">
+  <button id="copy-status" class="quiet">Copy safe status</button>
+  <div class="footer-links">
+    <button id="toggle-feedback" class="quiet" type="button">Leave feedback</button>
+    <button id="open-github-issues" class="quiet" type="button">Open GitHub Issues</button>
+  </div>
+  <p id="copy-feedback" role="status"></p>
+</div>
+<section id="feedback-panel" class="feedback-panel" hidden>
+  <h2>Leave feedback</h2>
+  <p>Posts publicly on GitHub (Bughunter-Geek/agentic-wear). Keep passwords, chats, and private paths out.</p>
+  <textarea id="feedback-note" class="feedback-note" maxlength="4000" placeholder="Describe what happened or what you'd like improved…"></textarea>
+  <label class="feedback-check" for="feedback-include-status">
+    <input id="feedback-include-status" type="checkbox">
+    <span>Include safe diagnostic status (no personal IDs)</span>
+  </label>
+  <div class="feedback-file-row">
+    <input id="feedback-file" type="file" accept="image/png,image/jpeg">
+  </div>
+  <div class="actions">
+    <button id="submit-feedback" class="primary" type="button">Post publicly to GitHub</button>
+    <button id="review-feedback" class="quiet" type="button">Review text on GitHub</button>
+    <button id="cancel-feedback" class="quiet" type="button">Close</button>
+  </div>
+  <p id="feedback-status" role="status"></p>
+</section>
+<script src="popup.js"></script>
+</html>

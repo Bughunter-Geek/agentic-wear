@@ -1,0 +1,21 @@
+Paradee
+Copyright 2026 Sahil Mahendrakar
+Licensed under the Apache License 2.0 (see LICENSE).
+
+Agentic Wear runs Paradee-8M v1.3 (https://huggingface.co/sahilmahendrakar/Paradee-8M-v1.3,
+revision b569f5efb789af5ba643a44af348427242ceb784) on the Mac companion to read replies aloud on the Watch.
+paradee_tts.py is Paradee's inference module (https://github.com/sahilmahendrakar/paradee, revision
+af5ca1a17daad860d1aea60510d93d8dbd1d7b6f) with one change, listed in MODIFICATIONS.txt.
+
+This product includes material derived from the following works:
+
+Kokoro-82M, by hexgrad (https://huggingface.co/hexgrad/Kokoro-82M), licensed under Apache 2.0. Paradee is distilled
+from it, and the voices and phoneme vocabulary come from it.
+
+misaki, by hexgrad (https://github.com/hexgrad/misaki), the grapheme-to-phoneme front end Kokoro and Paradee use.
+
+The Mac runtime installs these third-party packages from PyPI at install time, each pinned by SHA-256 in
+requirements.lock.txt, and does not redistribute them: numpy, onnxruntime, spaCy and its English model
+en_core_web_sm (MIT), num2words, phonemizer-fork, and espeakng-loader. espeakng-loader contains eSpeak NG
+(GPL-3.0-or-later, https://github.com/espeak-ng/espeak-ng); it is loaded as a separate library on the user's own
+Mac and is not part of Agentic Wear's source.

@@ -1,0 +1,4 @@
+*.sqlite
+*.sqlite-*
+/report.json
+/window.json

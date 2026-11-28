@@ -1,14 +1,14 @@
-# Optional Phonon-2 dictation — Mac 0.3.15
+# Optional Phonon-2 dictation
 
 Phonon-2 recognizes recorded English speech on your Mac for the Watch's record/review/send flow. It is **optional**, not a prerequisite for native Dot or local Codex live voice. Whisper remains the default multilingual dictation backend. The Watch can explicitly select a configured Phonon backend; an unavailable selection returns an error rather than silently switching to Whisper or paid transcription.
 
 Local/offline describes inference after setup, not the whole app: Watch recordings still need the paired encrypted relay connection to reach the Mac, and sending text to a chat needs connectivity.
 
-The Mac ZIP includes `bridge/phonon_worker.py` and the bridge integration, **not** Python, Fermion, Phonon weights, ffmpeg, Ollama or Qwen. Extracting/registering the ZIP installs none of these. `node bridge/dist/cli.js transcription setup` installs **Whisper**, even when you intend to configure Phonon.
+**Beta 1 includes the Phonon Python worker.** The English model weights and runtime are separate downloads. For a first conversation, start with Fluid Speech Pro or Device speech. [Recommended speech models](alpha-preview-status.md)
 
 ## Python/MLX setup on Apple silicon
 
-The released Python worker requires **fermion-research 0.2.4** exactly. The tested host was an Apple-silicon Mac with Python 3.13; Intel Macs, Windows/Linux bridge installations and a minimum RAM requirement have not been validated here. Upstream offers other engines, but those are not interchangeable with this MLX worker. English only; use Whisper for other languages.
+The Python worker requires **fermion-research 0.2.4** exactly. The tested host was an Apple-silicon Mac with Python 3.13; Intel Macs, Windows/Linux bridge installations and a minimum RAM requirement have not been validated here. Upstream offers other engines, but those are not interchangeable with this MLX worker. Phonon recognizes English. For other languages, use a compatible Watch dictation option.
 
 Install ffmpeg (`brew install ffmpeg`) and have an arm64 Python 3.13 available. Keep an isolated environment outside the checkout. These commands install the runtime and the main MLX dependencies at the versions used by the existing tested installation:
 
@@ -56,7 +56,7 @@ AGENTIC_WEAR_PHONON_CACHE=/Users/YOUR_NAME/.agentic-wear/phonon-2/cache
 
 Run `node bridge/dist/cli.js doctor` from the matching package/source root to check configured paths. It is a prerequisite check, not a transcription acceptance test. End calls before restarting the existing bridge service; preserve pairing and registration. The worker decodes Watch AAC/MP4 through ffmpeg into mono 16 kHz audio, warms the model and reports ready. Its Hub networking and implicit tokens are disabled during inference. Initial preparation can take tens of seconds.
 
-To restore Whisper, set `AGENTIC_WEAR_TRANSCRIPTION_PROVIDER=local`, ensure Whisper setup is complete and choose Whisper on the Watch too. OpenAI transcription requires explicit `openai` configuration and an API key; it is never a silent fallback. A missing configured default runtime/model can prevent bridge startup, even though live voice itself does not use Phonon.
+The bridge can still use Whisper as its default with `AGENTIC_WEAR_TRANSCRIPTION_PROVIDER=local` and a complete Whisper installation. The 2.0 Watch picker offers Fluid Speech Pro, Phonon-2, Bark Clean and Device speech. OpenAI transcription requires explicit `openai` configuration and an API key; it is never a silent fallback. A missing configured default runtime/model can prevent bridge startup, even though live voice itself does not use Phonon.
 
 ## Qwen cleanup and Core ML are separate
 

@@ -1,0 +1,81 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`bounded relay SQL > bootstraps the counter once over existing ciphertext and never recounts on later constructors 1`] = `
+{
+  "first": {
+    "read": 106,
+    "written": 4,
+  },
+  "queued": 100,
+  "repeat": {
+    "read": 3,
+    "written": 0,
+  },
+}
+`;
+
+exports[`bounded relay SQL > measures actual workerd cursor costs at 0 queued messages 1`] = `
+{
+  "after": {
+    "read": 6,
+    "written": 5,
+  },
+  "before": {
+    "read": 6,
+    "written": 4,
+  },
+  "beforeDuplicate": {
+    "read": 6,
+    "written": 0,
+  },
+  "duplicate": {
+    "read": 4,
+    "written": 0,
+  },
+  "queued": 0,
+}
+`;
+
+exports[`bounded relay SQL > measures actual workerd cursor costs at 50 queued messages 1`] = `
+{
+  "after": {
+    "read": 6,
+    "written": 5,
+  },
+  "before": {
+    "read": 56,
+    "written": 4,
+  },
+  "beforeDuplicate": {
+    "read": 56,
+    "written": 0,
+  },
+  "duplicate": {
+    "read": 4,
+    "written": 0,
+  },
+  "queued": 50,
+}
+`;
+
+exports[`bounded relay SQL > measures actual workerd cursor costs at 100 queued messages 1`] = `
+{
+  "after": {
+    "read": 11,
+    "written": 7,
+  },
+  "before": {
+    "read": 108,
+    "written": 5,
+  },
+  "beforeDuplicate": {
+    "read": 105,
+    "written": 0,
+  },
+  "duplicate": {
+    "read": 4,
+    "written": 0,
+  },
+  "queued": 100,
+}
+`;

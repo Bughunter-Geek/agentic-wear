@@ -1,0 +1,7 @@
+numpy
+onnxruntime>=1.17
+misaki>=0.9.4
+spacy>=3.7,<3.9
+num2words
+phonemizer-fork
+espeakng-loader
