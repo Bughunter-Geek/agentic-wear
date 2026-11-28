@@ -1,0 +1,23 @@
+Agentic Wear delivery checks
+
+On Watch builds that have Settings → Chats & alerts → Share delivery counts, turn it on to share automatically. Sharing starts off. The Watch batches new sends, host confirmations and fresh replies in foreground chat history. It sends only daily counts, a UTC date and a random batch receipt. Switching it off clears pending counts. Previously shared totals stay in the aggregate.
+
+Public Beta 1 build 394 supports the manual check below. You can also use it on newer builds to report a confirmed missing message or reply.
+
+1. Send a message from your Watch in a disposable chat. Check whether your agent received it. If the agent answered, check whether that answer appeared in the same Watch chat.
+
+2. Open the delivery-metrics folder in the Agentic Wear Mac 0.4.1 download. With Node.js 22.13 or newer, prepare and review a report. This example is for a check where both messages arrived.
+
+node reporter.mjs prepare --agent received --watch received </dev/null > report.json
+cat report.json
+
+Change an outcome to missing for a confirmed miss or unknown if you couldn't tell. Omit the direction if you didn't exercise it. For example, if the agent got the message and answered, but the Watch never showed the reply, use --agent received --watch missing.
+
+3. To share the report you reviewed, run the following command. Reuse the same file for a retry.
+
+node reporter.mjs submit report.json https://agentic-wear-metrics.cleanuxlabs.workers.dev/v1/reports --share
+
+The report contains counts, a UTC day and a random one-batch receipt. It contains no messages, accounts or device identifiers. The operator can read daily totals for 30 days. Cloudflare handles the HTTPS connection and its database recovery window applies to backups.
+
+Beta 1 downloads: https://github.com/Bughunter-Geek/agentic-wear/releases/tag/v2.0.0-beta.1
+Reporter details: https://github.com/Bughunter-Geek/agentic-wear/tree/v2.0.0-beta.1/delivery-metrics

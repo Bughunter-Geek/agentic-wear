@@ -1,5 +1,8 @@
 // The wire format admits only the counters below, one UTC day and a one-batch nonce.
 export const labels = Object.freeze({
+  watchSendAttempt: "New message attempts on opted-in watches",
+  watchHostAccepted: "Tracked Watch sends confirmed by the host",
+  watchReplyArrived: "New replies observed in foreground Watch chat history",
   sendClosedUnstarted: "Checked sends the bridge confirmed never started",
   directRunning: "Direct Mac turns accepted as running",
   directQueued: "Direct Mac turns reported queued",

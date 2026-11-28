@@ -6,7 +6,7 @@ If you’ve ever wanted to walk away from your desk and still hear back from you
 
 ## Get one conversation working first
 
-An awake Mac runs the companion. Your Watch talks to it through your relay. Chrome is needed for browser chats and Dots. Start with the Watch app open. Background notifications are a separate step with your own Firebase project and matching Watch build. Use Watch build 394 with Mac companion 0.4.1. Beta 1 targets macOS. Apple silicon is the tested path for local speech.
+An awake Mac runs the companion. Your Watch talks to it through your relay. Chrome is needed for browser chats and Dots. Start with the Watch app open. Background notifications are a separate step with your own Firebase project and matching Watch build. Use Watch build 399 with Mac companion 0.4.1. If you already use companion 0.4.1, you can update just the Watch. Beta 1 targets macOS. Apple silicon is the tested path for local speech.
 
 Your own coding agent can help. Here’s something you can paste into a local chat:
 

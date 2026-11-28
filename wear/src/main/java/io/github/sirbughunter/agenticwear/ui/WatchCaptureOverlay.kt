@@ -698,7 +698,7 @@ internal fun WatchCaptureOverlay(
                     .align(Alignment.TopCenter)
                     .padding(top = 24.dp)
                     .clip(CircleShape)
-                    .background(Color(0xE8161E2E))
+                    .background(Aw.Surface)
                     .border(1.dp, Aw.Working.copy(alpha = 0.6f), CircleShape)
                     .clickable(role = Role.Button) { onCancelFeedbackCapture() }
                     .padding(horizontal = 10.dp, vertical = 4.dp),

@@ -10,9 +10,9 @@ Use a disposable Codex project with synthetic prompts and session names. You nee
 
 Record the watch model, Wear OS/Android version, app version and versionCode, Mac/macOS, bridge commit, Codex CLI version, transcription provider, and whether this is a fresh installation or an upgrade. Do not include serial numbers, pairing codes, service-account files, private project paths, or credentials in public reports.
 
-Choose a published release, open its source tag and work in a separate directory. The v2.0.0-beta.1 tag and matching downloads will appear together when Beta 1 is published.
+Choose a published release, open its source tag and work in a separate directory. The [Beta 1 hotfix release](https://github.com/Bughunter-Geek/agentic-wear/releases/tag/v2.0.0-beta.1.hotfix.1) contains the matching source and downloads.
 
-Follow that checkout's setup instructions. **Update the Mac companion first, then the Watch**; installing the watch update alone is insufficient. Rebuilding and reinstalling the bridge service changes which checkout it runs, so inspect its status and do not leave two bridge instances running unintentionally.
+Follow that checkout's setup instructions. If your Mac companion is older than 0.4.1, update it before the Watch. If you already use 0.4.1, update just the Watch. Rebuilding and reinstalling the bridge service changes which checkout it runs, so inspect its status and do not leave two bridge instances running unintentionally.
 
 ## Install or update the watch
 

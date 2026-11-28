@@ -4,7 +4,7 @@ Talk to your coding agents from a Wear OS watch. Send a message, hear the reply 
 
 ## Agentic Wear 2.0 Beta 1
 
-Beta 1 brings T3 Code provider switching, spoken draft editing, a read-aloud player, screenshots and clips, new themes, and improvements to message delivery and battery use. Match Watch 2.0.0-beta.1 (build 394) with Mac companion and Chrome receiver 0.4.1. [Full changelog](CHANGELOG.md) · [Public downloads](https://github.com/Bughunter-Geek/agentic-wear/releases)
+Beta 1 brings T3 Code provider switching, spoken draft editing, a read-aloud player, screenshots and clips, new themes, and improvements to message delivery and battery use. Match Watch 2.0.0-beta.1 (build 399) with Mac companion and Chrome receiver 0.4.1. [Full changelog](CHANGELOG.md) · [Download the Beta 1 hotfix](https://github.com/Bughunter-Geek/agentic-wear/releases/tag/v2.0.0-beta.1.hotfix.1)
 
 I’ve tested these changes daily over several weeks on my Mac and Pixel Watch 3. **The full 2.0 setup has not been tested from scratch.** Pairing takes a little more work than installing a typical app. Ask your own coding agent to walk through setup with you. The first time you send a question from your wrist and feel your agent’s reply arrive, it feels a little like magic. [Setup notes and recommended speech models](docs/alpha-preview-status.md)
 

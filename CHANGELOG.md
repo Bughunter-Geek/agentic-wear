@@ -1,5 +1,12 @@
 # Agentic Wear changelog
 
+## 2.0 Beta 1 hotfix 1 · Watch build 399
+
+- The clock, “Working” label and feedback capture banner are readable in light themes, including Gold.
+- You can opt in to automatic delivery reports under **Settings → Chats & alerts → Share delivery counts**. Sharing starts off. Turning it off clears unsent counts. [What gets shared](https://github.com/Bughunter-Geek/agentic-wear/blob/v2.0.0-beta.1.hotfix.1/delivery-metrics/hosted/README.md)
+
+This Watch update works with Mac companion and Chrome receiver 0.4.1. If you already use them, update just the Watch.
+
 ## 2.0 Beta 1
 
 These changes are relative to the last public download, Watch 0.6.38 and Mac companion 0.3.17. Use **Watch 2.0.0-beta.1 (build 394)** with **Mac companion and Chrome receiver 0.4.1**.

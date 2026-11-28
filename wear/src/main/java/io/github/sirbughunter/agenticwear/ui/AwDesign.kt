@@ -224,11 +224,12 @@ internal fun Modifier.fadeEdges(
 
 @Composable
 internal fun AwTimeText(working: Boolean = false) {
-    TimeText { time ->
-        val clockStyle = CurvedTextStyle(fontSize = 12.sp, color = Aw.Text)
+    val palette = AwTheme.palette
+    TimeText(backgroundColor = palette.surface) { time ->
+        val clockStyle = CurvedTextStyle(fontSize = 12.sp, color = palette.text)
         timeTextCurvedText(if (working) "$time · " else time, clockStyle)
         if (working) timeTextCurvedText("Working",
-            CurvedTextStyle(fontSize = 12.sp, color = Aw.AccentText, fontWeight = FontWeight.SemiBold))
+            CurvedTextStyle(fontSize = 12.sp, color = palette.accentText, fontWeight = FontWeight.SemiBold))
     }
 }
 

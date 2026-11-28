@@ -30,9 +30,9 @@ The keystore is stored under `~/Library/Application Support/Agentic Wear/` and i
 For Beta 1, prepare the public-only Watch package from the same source checkout as the Mac package. On macOS the signer can use the existing Keychain entry or a private password file supplied to `--signing-password-file`.
 
 ```sh
-./scripts/prepare-release.sh --version-code 394 --version-name 2.0.0-beta.1
+./scripts/prepare-release.sh --version-code 399 --version-name 2.0.0-beta.1
 npm --prefix bridge ci
-python3 scripts/package-mac-companion.py --watch-version 2.0.0-beta.1 --watch-version-code 394 --out dist/mac
+python3 scripts/package-mac-companion.py --watch-version 2.0.0-beta.1 --watch-version-code 399 --out dist/mac
 ```
 
 The script refuses unsigned APKs and writes:
@@ -40,7 +40,7 @@ The script refuses unsigned APKs and writes:
 - `dist/agentic-wear.apk`
 - `dist/update.json`
 
-The matching Git tag is `v2.0.0-beta.1`. Compare the APK and ZIP against their checksums and review the setup notes before approving distribution.
+The matching hotfix Git tag is `v2.0.0-beta.1.hotfix.1`. Compare the APK and ZIP against their checksums and review the setup notes before approving distribution.
 
 Publishing is deliberately not part of the preparation script, so a local build can never become public accidentally.
 

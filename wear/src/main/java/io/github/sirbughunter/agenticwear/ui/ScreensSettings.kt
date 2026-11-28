@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import io.github.sirbughunter.agenticwear.data.WatchDeliveryMetrics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -209,6 +210,13 @@ internal fun SettingsScreen(
                 }
                 WearScreen.SETTINGS_ALERTS -> {
                     AwScreenTitle("Chats & alerts")
+                    var shareDelivery by remember { mutableStateOf(WatchDeliveryMetrics.enabled(context)) }
+                    AwToggleRow("Share delivery counts", "Send anonymous totals to Agentic Wear automatically", shareDelivery) {
+                        WatchDeliveryMetrics.setEnabled(context, it)
+                        shareDelivery = WatchDeliveryMetrics.enabled(context)
+                    }
+                    Text("Counts sends, host confirmations and new replies. Chat text stays private. Turning this off clears unsent counts.",
+                        style = AwType.Micro, textAlign = TextAlign.Center)
                     AwToggleRow("Sounds in app", "Send beep, reply pop and error tone", state.popSoundEnabled, onPopSound)
                     AwSectionLabel("Approvals")
                     ApprovalMode.entries.forEach { mode ->

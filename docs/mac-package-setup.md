@@ -1,6 +1,6 @@
 # Mac companion and Chrome receiver setup
 
-Use the Mac ZIP and Watch app from the same published release. The ZIP’s `versions.json` identifies the matching Watch build. It contains the compiled bridge, Chrome receiver and native helper. Plan on an awake Mac with Node.js 22 or newer, your own relay, and a signed-in Chrome profile for browser chats. Speech models are installed separately.
+For a new setup, use the Mac ZIP and Watch app from the same published release. If you already use companion 0.4.1, only the Watch needs this hotfix. The ZIP’s `versions.json` identifies the matching Watch build. It contains the compiled bridge, Chrome receiver and native helper. Plan on an awake Mac with Node.js 22 or newer, your own relay, and a signed-in Chrome profile for browser chats. Speech models are installed separately.
 
 **2.0 Beta 1 has not been tested end to end on a fresh setup.** Start with one typed message and check its reply on the Watch. Your own agent can help you work through the instructions. [First conversation and recommended speech models](alpha-preview-status.md)
 

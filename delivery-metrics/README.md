@@ -1,6 +1,6 @@
 # Delivery metrics for Agentic Wear
 
-Did a Watch message reach the agent? Did the answer make it back to the wrist? This optional service collects counts from people who choose to help answer those questions. It works with an existing Mac bridge. The Watch app and bridge do not send it anything automatically.
+Did a Watch message reach the agent? Did the answer make it back to the wrist? This optional service collects counts from people who choose to help answer those questions. It works with an existing Mac bridge. Sharing starts off. On Watch build 399 or later, you can turn on **Settings → Chats & alerts → Share delivery counts**. The Watch then sends counts of message attempts, host confirmations and new replies seen in an open chat. Chat text and account identifiers stay private. Turn sharing off to clear unsent counts.
 
 The reporter runs locally with Node.js 22.13 or newer. It can count delivery events from a short window of normal use, and it can record an explicit end-to-end check by a tester or their agent. The collector uses Node’s built-in SQLite. Neither tool needs a package install, an account, or a provider credential.
 
@@ -32,6 +32,10 @@ node reporter.mjs sample /path/to/bridge.stdout.log 60 > window.json
 
 To combine a completed observation window with a tester check, pipe that window into `reporter.mjs prepare` and pass `--agent`, `--watch` and optionally `--recovery needed` or `--recovery none`. Use non-overlapping windows. Preparing the same historical log twice creates two distinct samples. Reuse the original output file when retrying a submission.
 
+## Share a report with the project
+
+The project’s optional shared collector is live. After checking a message in each direction, review the counts locally and use the reporter’s explicit sharing command. [Tester instructions](https://agentic-wear-metrics.cleanuxlabs.workers.dev/)
+
 ## Collect and inspect reports
 
 Start a collector and keep its database in a private directory outside the source tree. It listens on loopback. From another terminal, send only a report you have reviewed and chosen to share. Replace the file with the one you just made.
@@ -49,6 +53,6 @@ The summary is available to the database owner on the host. The network endpoint
 
 To host a voluntary pilot, put a TLS reverse proxy on the same machine. Forward only `POST /v1/reports`, disable request/access logging on that route, and have the proxy **overwrite** `X-Real-IP` with its observed client address. Start the collector with `--proxy` only with that configuration. Participants use your HTTPS endpoint with the same explicit `--share` command. Apply the same retention policy to any host backups.
 
-The network operator can see connection IPs and times. The collector uses a rotating, in-memory network tag for its one-minute rate limit. Its database holds daily counts and temporary hashes for duplicate protection. It accepts a fixed list of counters and rejects text, additional fields, accounts, device or conversation IDs, audio, images, URLs and precise timings. It writes no request logs. Voluntary anonymous submissions can be inaccurate or fabricated. The pilot caps intake at 30 requests per source per minute and 5,000 distinct reports per report day. Public hosting and larger-scale operation still need separate deployment and capacity work.
+The network operator can see connection IPs and times. The collector uses a rotating, in-memory network tag for its one-minute rate limit. Its database holds daily counts and temporary hashes for duplicate protection. It accepts a fixed list of counters and rejects text, additional fields, accounts, device or conversation IDs, audio, images, URLs and precise timings. It writes no request logs. Voluntary anonymous submissions can be inaccurate or fabricated. The pilot caps intake at 30 requests per source per minute and 5,000 distinct reports per report day. The shared hosted service uses Cloudflare Workers and D1. Its operator can read the two directions separately. [Hosted service and retention](hosted/README.md)
 
 Run the focused tests with `node --test delivery.test.mjs`.

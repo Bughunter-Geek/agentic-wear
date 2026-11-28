@@ -331,6 +331,7 @@ class AgenticWearRepository(private val context: Context, private val relay: Rel
                 else items + SubmittedTurn(requestId, threadId, text.trim(), System.currentTimeMillis())
             }
             preferences.setPendingTurnOwner(requestId, threadId)
+            if (questionAnswer == null) WatchDeliveryMetrics.observe(context, DeliveryObservation.SEND, requestId)
             MessagePop.play(context, preferences.popSoundEnabled, AppSound.SEND)
         }
         onPrepared(requestId)
@@ -1040,6 +1041,7 @@ class AgenticWearRepository(private val context: Context, private val relay: Rel
 
     fun disconnect() = synchronized(AppPreferences.pendingDeliveryLock) {
         val previousBinding = pairingBinding
+        WatchDeliveryMetrics.setEnabled(context, false)
         io.github.sirbughunter.agenticwear.live.LiveVoiceService.disconnect(context)
         clearCapturePairState()
         clearRetryRecording()
@@ -1259,6 +1261,11 @@ class AgenticWearRepository(private val context: Context, private val relay: Rel
                     // The sound belongs to the moment the reply is shown, not to the alert that follows it.
                     val shown = preferences.chatSnapshot?.takeIf { it.threadId == snapshot.threadId && it.threadId == preferences.selectedThreadId }
                     if (shown != null && chatReads.replyArrivals.observe(shown, SystemClock.elapsedRealtime()) && AppForeground.isForeground) {
+                        if (WatchDeliveryMetrics.enabled(context)) {
+                            io.github.sirbughunter.agenticwear.notification.newestReply(shown)?.let { reply ->
+                                WatchDeliveryMetrics.observe(context, DeliveryObservation.REPLY, shown.threadId + "\u0000" + reply.id)
+                            }
+                        }
                         val call = io.github.sirbughunter.agenticwear.live.LiveVoiceService.state.value
                         if (!io.github.sirbughunter.agenticwear.notification.suppressCompletionDuringDotCall(
                                 io.github.sirbughunter.agenticwear.model.AlertKind.COMPLETE, shown.threadId, call.taskId, call.phase)
@@ -1415,6 +1422,7 @@ class AgenticWearRepository(private val context: Context, private val relay: Rel
                 val requestId = payload.optString("requestId")
                 val acceptedThreadId = payload.optString("threadId").takeIf(String::isNotBlank) ?: return
                 if (preferences.savedDeliveryForReceipt(requestId, acceptedThreadId) != null) {
+                    if (payload.optString("state") == "running") WatchDeliveryMetrics.observe(context, DeliveryObservation.HOST, requestId)
                     val wasActive = preferences.pendingTurnRequestId == requestId
                     val submitted = preferences.submittedTurns.firstOrNull { it.requestId == requestId }
                     val sourceDraft = submittedDrafts.remove(requestId)
@@ -1445,6 +1453,9 @@ class AgenticWearRepository(private val context: Context, private val relay: Rel
                 val submitted = preferences.submittedTurns.firstOrNull { it.requestId == requestId }
                 val savedOwner = preferences.savedTurnDeliveries().firstOrNull { it.requestId == requestId }?.threadId
                 if (!acceptsStartedTurn(submitted?.threadId, savedOwner, startedThreadId, submitted != null)) return
+                if (payload.optString("deliveryState") == "running" || payload.optBoolean("selectionApplied")) {
+                    WatchDeliveryMetrics.observe(context, DeliveryObservation.HOST, requestId)
+                }
                 preferences.updateSubmittedTurn(requestId) {
                     it.progress(submissionPhaseFromWire(payload.optString("deliveryState")) ?: if (payload.optBoolean("selectionApplied")) SubmissionPhase.RUNNING else it.phase,
                         startedThreadId, payload.optString("nativeTurnId").takeIf { value -> value.isNotBlank() && value != "null" },
