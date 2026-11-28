@@ -1,7 +1,7 @@
 {
-  "versionCode": 120,
-  "versionName": "0.6.38",
-  "apkUrl": "https://github.com/Bughunter-Geek/agentic-wear/releases/download/v0.6.38-alpha/agentic-wear.apk",
-  "sha256": "bb5962c16ddca105595985b36fe9fae27b4a2fe9b58c65dcd266fbd5ecbbcbb1",
-  "apkSize": 9097537
+  "versionCode": 394,
+  "versionName": "2.0.0-beta.1",
+  "sha256": "e0074f7132a9bbb346bb8dbd4d3eca5890028b33ce766e03a2d693036497571c",
+  "apkSize": 9758817,
+  "apkUrl": "https://github.com/Bughunter-Geek/agentic-wear/releases/download/v2.0.0-beta.1/agentic-wear.apk"
 }
