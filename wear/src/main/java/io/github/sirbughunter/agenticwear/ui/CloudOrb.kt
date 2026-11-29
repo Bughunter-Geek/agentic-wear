@@ -67,6 +67,9 @@ internal fun orbPaletteOf(colour: Color): OrbPalette {
     )
 }
 
+/** One breath of the thinking orb, in seconds; a Thinking label beside it keeps this beat. */
+internal const val ORB_THINKING_BREATH_S = 2.4f
+
 internal enum class OrbMode { Idle, Connecting, Listening, Speaking, Thinking, Approval, Muted, Reconnecting, Disabled }
 
 /**
@@ -176,7 +179,7 @@ internal fun CloudOrb(
                 .graphicsLayer {
                     val breath = when {
                         reducedMotion -> 1f
-                        mode == OrbMode.Thinking -> 1f + .03f * sin(2f * PI.toFloat() * clock.floatValue / 2.4f)
+                        mode == OrbMode.Thinking -> 1f + .03f * sin(2f * PI.toFloat() * clock.floatValue / ORB_THINKING_BREATH_S)
                         // Idle: a very gentle 5 s breath.
                         mode == OrbMode.Idle -> 1f + .015f * sin(2f * PI.toFloat() * clock.floatValue / 5f)
                         else -> 1f

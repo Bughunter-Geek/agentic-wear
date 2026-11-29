@@ -102,7 +102,7 @@ internal fun ChatActivityDetails(
                     }
                 }
                 if (selectedSteps.isEmpty()) item(key = "empty-activity") {
-                    Text(if (live) "Waiting for activity…" else "No steps recorded.", style = AwType.Caption, textAlign = TextAlign.Center)
+                    Text(if (live) "No steps yet" else "No steps recorded.", style = AwType.Caption, textAlign = TextAlign.Center)
                 }
                 items(runs, key = { it.first.id }) { run ->
                     ActivityStepRunRow(run, working = live, listed = true, animateRunning = false)

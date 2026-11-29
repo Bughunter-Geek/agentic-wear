@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -68,15 +69,18 @@ internal fun ThinkingMark(palette: OrbPalette, mark: ProviderMark?, modifier: Mo
     if (mark == null) CloudOrb(palette, OrbMode.Thinking, 0f, 0f, modifier) else ProviderMarkFigure(mark, working = true, modifier)
 }
 
-/** The maker's mark on its own: moving while [working], otherwise the still drawn shape. Decorative. */
+/**
+ * The maker's mark on its own: moving while [working], otherwise the still drawn shape. Decorative. [seconds], when
+ * given, is the shared clock a Thinking label's light also follows, so the two keep one beat.
+ */
 @Composable
-internal fun ProviderMarkFigure(mark: ProviderMark, working: Boolean, modifier: Modifier = Modifier) {
+internal fun ProviderMarkFigure(mark: ProviderMark, working: Boolean, modifier: Modifier = Modifier, seconds: State<Float>? = null) {
     val reducedMotion = !ValueAnimator.areAnimatorsEnabled()
     val paused = LocalMotionPaused.current
     val clock = remember { mutableFloatStateOf(0f) }
     // Same ~30 fps grid as the Thinking orb; a still mark when idle, with reduced motion or in ambient mode.
-    LaunchedEffect(reducedMotion, paused, working) {
-        if (reducedMotion || paused || !working) return@LaunchedEffect
+    LaunchedEffect(reducedMotion, paused, working, seconds == null) {
+        if (seconds != null || reducedMotion || paused || !working) return@LaunchedEffect
         var last = 0L
         while (true) {
             val previous = last
@@ -87,9 +91,10 @@ internal fun ProviderMarkFigure(mark: ProviderMark, working: Boolean, modifier: 
     }
     Canvas(modifier) {
         val moving = working && !reducedMotion && !paused
+        val time = seconds?.value ?: clock.floatValue
         when (mark) {
-            ProviderMark.CLAUDE -> claudeSpark(clock.floatValue, moving)
-            ProviderMark.GEMINI -> geminiStar(clock.floatValue, moving)
+            ProviderMark.CLAUDE -> claudeSpark(time, moving)
+            ProviderMark.GEMINI -> geminiStar(time, moving)
         }
     }
 }
@@ -224,4 +229,23 @@ private fun DrawScope.fourPointStar(middle: Offset, radius: Float, alpha: Float,
                 at(along - .5f, -along + .5f), at(along + .5f, -along - .5f)))
         }
     }
+}
+
+/** Seconds in one beat of a working mark: the spark's turn cycle, the star's light cycle, or the orb's breath. */
+internal fun thinkingBeatSeconds(mark: ProviderMark?): Float = when (mark) {
+    ProviderMark.CLAUDE -> SPARK_CYCLE_S
+    ProviderMark.GEMINI -> STAR_CYCLE_S
+    null -> ORB_THINKING_BREATH_S
+}
+
+/** Share of each beat in which the Thinking label's light crosses it: it sets off as the mark moves and rests with it. */
+private const val BEAT_SWEEP_SHARE = .6f
+
+/**
+ * Where the Thinking label's light is at [seconds] for a mark beating every [beat] seconds, in [ShimmerText]'s terms
+ * (-0.25 to 1.25 across the label), or null while it rests.
+ */
+internal fun beatShimmerPosition(seconds: Float, beat: Float): Float? {
+    val phase = ((seconds / beat) % 1f + 1f) % 1f
+    return if (phase < BEAT_SWEEP_SHARE) -.25f + 1.5f * phase / BEAT_SWEEP_SHARE else null
 }

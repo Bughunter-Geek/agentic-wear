@@ -239,9 +239,14 @@ private fun AgenticWearAppContent(
         if (clockSubmissions.isEmpty()) selectedActivityChat?.messages.orEmpty()
         else io.github.sirbughunter.agenticwear.model.submittedChatMessages(selectedActivityChat, clockSubmissions)
     }
-    val clockWorking = state.screen == WearScreen.CHAT && clockAvailable &&
+    val clockWork = if (state.screen == WearScreen.CHAT && clockAvailable)
         chatWorkingPresentation(state, clockMessages, io.github.sirbughunter.agenticwear.model.currentSubmission(selectedActivityChat, clockSubmissions),
-            chatStatusObservation(state)).showWorking
+            chatStatusObservation(state)) else null
+    val clockWorking = clockWork?.showWorking == true
+    // Agent chats count the current turn's steps beside the clock (what a tap opens); a Dot keeps "Working".
+    val clockActivitySteps = selectedActivityChat?.activitySteps.orEmpty()
+    val clockStepCount = remember(clockMessages, clockActivitySteps) { currentChatActivitySteps(clockMessages, clockActivitySteps).size }
+    val clockSteps = clockStepCount.takeUnless { clockWork?.isDot == true }
     fun goBack(destination: ScreenNavigation) {
         if (destination.screen == WearScreen.CHAT && activityNavigation.target != null) {
             activityNavigation.close()
@@ -627,6 +632,7 @@ private fun AgenticWearAppContent(
             live = live,
             onClick = { context.openLiveCall(autoConnect = false) },
             working = clockWorking && activityNavigation.target == null && !voiceActive,
+            clockSteps = clockSteps,
             onOpenActivity = {
                 val steps = selectedActivityChat?.activitySteps.orEmpty()
                 activityNavigation.open(currentChatActivitySteps(clockMessages, steps), wholeTurn = true,
@@ -733,29 +739,38 @@ private fun VoiceLoopScreen(
 
 /** While a live call runs, a pill replaces the time so returning to it is one tap away. */
 @Composable
-private fun BoxScope.LiveCallPill(live: LiveVoiceState, onClick: () -> Unit, working: Boolean = false, onOpenActivity: () -> Unit = {}) {
+private fun BoxScope.LiveCallPill(live: LiveVoiceState, onClick: () -> Unit, working: Boolean = false, onOpenActivity: () -> Unit = {},
+    clockSteps: Int? = null) {
     // The time and the call pill cross-fade when a call starts or ends.
     AnimatedContent(
         targetState = live.callActive(),
         modifier = Modifier.matchParentSize(),
         transitionSpec = { fadeIn(tween(280, delayMillis = 60)) togetherWith fadeOut(tween(180)) },
         label = "time or call",
-    ) { active -> Box(Modifier.fillMaxSize()) { LiveCallPillBody(live, active, onClick, working, onOpenActivity) } }
+    ) { active -> Box(Modifier.fillMaxSize()) { LiveCallPillBody(live, active, onClick, working, onOpenActivity, clockSteps) } }
 }
 
 @Composable
-private fun BoxScope.LiveCallPillBody(live: LiveVoiceState, active: Boolean, onClick: () -> Unit, working: Boolean, onOpenActivity: () -> Unit) {
+private fun BoxScope.LiveCallPillBody(live: LiveVoiceState, active: Boolean, onClick: () -> Unit, working: Boolean, onOpenActivity: () -> Unit,
+    clockSteps: Int?) {
     if (!active) {
         val motion = !LocalMotionPaused.current && android.animation.ValueAnimator.areAnimatorsEnabled()
+        // The label fades in and out with the work only; a new step changes just the number.
+        val clockLabel = clockSteps?.let { if (it > 0) "Steps $it" else "Steps" } ?: "Working"
         AnimatedContent(targetState = working, modifier = Modifier.matchParentSize(), label = "chat clock",
             transitionSpec = {
                 if (motion) fadeIn(tween(220, delayMillis = 70)) togetherWith fadeOut(tween(170))
                 else EnterTransition.None togetherWith ExitTransition.None
-            }) { showWorking -> AwTimeText(working = showWorking) }
+            }) { showWorking -> AwTimeText(working = showWorking, label = clockLabel) }
         if (working) Box(Modifier.align(Alignment.TopCenter).width(108.dp).height(30.dp)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
-                role = Role.Button, onClickLabel = "Open activity details", onClick = onOpenActivity)
-            .semantics { contentDescription = "Working. Open activity details" })
+                role = Role.Button, onClickLabel = if (clockSteps == null) "Open activity details" else "Open steps", onClick = onOpenActivity)
+            .semantics { contentDescription = when (clockSteps) {
+                null -> "Working. Open activity details"
+                0 -> "Agent working, no steps yet. Open steps"
+                1 -> "Agent working, 1 step. Open steps"
+                else -> "Agent working, $clockSteps steps. Open steps"
+            } })
         return
     }
     val reconnecting = live.phase == "reconnecting"

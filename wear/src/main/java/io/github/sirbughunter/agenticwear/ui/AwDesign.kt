@@ -223,12 +223,12 @@ internal fun Modifier.fadeEdges(
         }
 
 @Composable
-internal fun AwTimeText(working: Boolean = false) {
+internal fun AwTimeText(working: Boolean = false, label: String = "Working") {
     val palette = AwTheme.palette
     TimeText(backgroundColor = palette.surface) { time ->
         val clockStyle = CurvedTextStyle(fontSize = 12.sp, color = palette.text)
         timeTextCurvedText(if (working) "$time · " else time, clockStyle)
-        if (working) timeTextCurvedText("Working",
+        if (working) timeTextCurvedText(label,
             CurvedTextStyle(fontSize = 12.sp, color = palette.accentText, fontWeight = FontWeight.SemiBold))
     }
 }
@@ -893,9 +893,13 @@ internal fun shimmerSweepPosition(seconds: Float): Float? {
     return if (p > -0.25f && p < 1.25f) p else null
 }
 
-/** ChatGPT-style shimmering label for work in progress; the sweep is applied in the draw phase so the text is laid out once. */
+/**
+ * ChatGPT-style shimmering label for work in progress; the sweep is applied in the draw phase so the text is laid out
+ * once. [sweepAt] places the light for a clock time (null: no light); by default it crosses every 3.2 s.
+ */
 @Composable
-internal fun ShimmerText(text: String, modifier: Modifier = Modifier, fontSize: TextUnit = 12.sp, fontWeight: FontWeight = FontWeight.Medium, maxLines: Int = 1) {
+internal fun ShimmerText(text: String, modifier: Modifier = Modifier, fontSize: TextUnit = 12.sp, fontWeight: FontWeight = FontWeight.Medium, maxLines: Int = 1,
+    sweepAt: (Float) -> Float? = ::shimmerSweepPosition) {
     val reduced = !android.animation.ValueAnimator.areAnimatorsEnabled() || LocalMotionPaused.current
     if (reduced) {
         Text(text, modifier = modifier, maxLines = maxLines, style = TextStyle(fontSize = fontSize, fontWeight = fontWeight, color = Aw.TextSecondary))
@@ -903,7 +907,7 @@ internal fun ShimmerText(text: String, modifier: Modifier = Modifier, fontSize: 
     }
     val clock = rememberGridSeconds()
     val base = Aw.TextTertiary
-    val sweep = remember(clock) { derivedStateOf { clock?.let { shimmerSweepPosition(it.value) } } }
+    val sweep = remember(clock, sweepAt) { derivedStateOf { clock?.let { sweepAt(it.value) } } }
     Text(
         text,
         modifier = modifier

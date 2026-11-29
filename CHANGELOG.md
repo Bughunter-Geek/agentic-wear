@@ -1,5 +1,16 @@
 # Agentic Wear changelog
 
+## 2.0 Beta 1 hotfix 2 · Watch build 404
+
+I was a bit too in love with my own app, so I didn't notice how unintuitive it felt to have no clear sign that your agent is working on a reply. That sign is back, and it looks better than before.
+
+- **Thinking bubble.** While your agent works, a bubble with its animated mark and a shimmering “Thinking” appears right under your message, where the reply will land. The reply then fades in in its place.
+- **Steps beside the clock.** The label next to the time now reads **Steps** with a live count. Tap it to see what your agent is doing, or “No steps yet”.
+- **Smaller sent receipt.** A spinner and then a green check sit next to your message instead of taking a line under it.
+- **Replies closer to Reply.** The newest answer sits lower, with less empty space above the Reply button.
+
+This Watch update works with Mac companion and Chrome receiver 0.4.1. If you already use them, update just the Watch.
+
 ## 2.0 Beta 1 hotfix 1 · Watch build 399
 
 - The clock, “Working” label and feedback capture banner are readable in light themes, including Gold.

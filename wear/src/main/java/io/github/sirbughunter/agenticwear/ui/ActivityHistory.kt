@@ -165,9 +165,12 @@ private fun ActivityHistoryBlock(block: ActivityDisplayBlock, working: Boolean, 
     } else StepRows(steps, working, listed = false)
 }
 
-/** Opens and closes content under a Steps chip: a short slide from the chip's edge with a fade, never a jump. */
+/**
+ * Opens and closes content under a Steps chip: a short slide from the chip's edge with a fade, never a jump.
+ * [instantExit] leaves at once instead, for content that something else is taking the place of.
+ */
 @Composable
-internal fun StepsReveal(visible: Boolean, animateInitial: Boolean = false, content: @Composable () -> Unit) {
+internal fun StepsReveal(visible: Boolean, animateInitial: Boolean = false, instantExit: Boolean = false, content: @Composable () -> Unit) {
     val motion = !LocalMotionPaused.current && android.animation.ValueAnimator.areAnimatorsEnabled()
     val visibility = remember { androidx.compose.animation.core.MutableTransitionState(visible && !animateInitial) }
     if (!motion) {
@@ -181,8 +184,9 @@ internal fun StepsReveal(visible: Boolean, animateInitial: Boolean = false, cont
         visibleState = visibility,
         enter = androidx.compose.animation.expandVertically(tween(240, easing = AwEase), expandFrom = Alignment.Top) +
             androidx.compose.animation.fadeIn(tween(180, delayMillis = 60)),
-        exit = androidx.compose.animation.shrinkVertically(tween(200, easing = AwEase), shrinkTowards = Alignment.Top) +
-            androidx.compose.animation.fadeOut(tween(120)),
+        exit = if (instantExit) androidx.compose.animation.ExitTransition.None
+            else androidx.compose.animation.shrinkVertically(tween(200, easing = AwEase), shrinkTowards = Alignment.Top) +
+                androidx.compose.animation.fadeOut(tween(120)),
     ) { Column(verticalArrangement = Arrangement.spacedBy(7.dp)) { content() } }
 }
 

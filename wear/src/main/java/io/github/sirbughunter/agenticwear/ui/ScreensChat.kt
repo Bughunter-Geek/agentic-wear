@@ -90,6 +90,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.Text
@@ -244,8 +245,13 @@ internal fun ChatScreen(
     }
     val waitingLabel = work.waitingLabel ?: if (historyLoading && !waitingForHistory &&
         lastQuestion[0]?.isAnsweredLocally(state.answeredQuestionItems) == false) "Waiting for your reply" else null
-    val showStandaloneActivity = (work.showActivity || waitingLabel != null) && !hasRunningSteps &&
-        (!clockActivityVisible || isDot || waitingLabel != null || work.compacting || chat?.activityHeadline != null)
+    // With Steps beside the clock, the current turn's steps wait behind it and a Thinking bubble stands where the reply
+    // will land, from the first moment of work to the reply.
+    val stepsOnClock = clockActivityVisible && !isDot
+    val showStandaloneActivity = (work.showActivity || waitingLabel != null) && (stepsOnClock || !hasRunningSteps &&
+        (!clockActivityVisible || isDot || waitingLabel != null || work.compacting || chat?.activityHeadline != null))
+    // The bubble sits where the reply will land: on the left, right under the newest message, above drafts and side rows.
+    val thinkingBubble = showStandaloneActivity && stepsOnClock && waitingLabel == null
     val workingLabel = work.workingLabel
     // T3 chats report the provider and model they run on; every other chat keeps the orb.
     val thinkingMark = thinkingMarkFor(state.sessions.firstOrNull { it.id == state.selectedThreadId }, state.sentT3Switch)
@@ -265,6 +271,13 @@ internal fun ChatScreen(
         submissionLabel == "Sent · syncing reply" -> "Syncing reply"
         submissionLabel == "Sent · awaiting response" || (submissionLabel == null && work.showWorking && submission != null) -> "Sent"
         else -> submissionLabel
+    }
+    // "Sending…" and "Sent" need no words here: a spinner or check beside the newest bubble's last line.
+    val sideReceipt = when {
+        !compactReceipt -> null
+        receipt == "Sending…" -> StatusKind.Working
+        receipt == "Sent" -> StatusKind.Ready
+        else -> null
     }
 
     val context = LocalContext.current
@@ -618,13 +631,17 @@ internal fun ChatScreen(
                     }
                     // A folded turn's progress slides open and closed under its chip instead of popping in and out.
                     activityTimeline.before[message.id]?.forEach { batch ->
-                        if (fold != null) StepsReveal(!folded) { OpenedFoldSteps(batch.steps) } else ActivityHistoryGroup(batch.steps, batch.working, batch.current) { activityNavigation.open(it) }
+                        if (fold != null) StepsReveal(!folded) { OpenedFoldSteps(batch.steps) }
+                        else if (!(stepsOnClock && batch.working)) ActivityHistoryGroup(batch.steps, batch.working, batch.current) { activityNavigation.open(it) }
                     }
                     val inFold = fold != null && message.id in fold.hiddenIds
+                    // The newest reply's read-aloud row already leaves room below its icon.
+                    val readAloudRow = message.id == lastAnswerId && !(message.text.isBlank() && message.images.isNotEmpty())
                     val messageItem: @Composable () -> Unit = { ChatMessageItem(
                         message = if (message.isAnsweredLocally(state.answeredQuestionItems)) message.copy(answered = true) else message,
                         showFeedback = message.id == lastAnswerId,
                         deliveryInReceipt = compactReceipt && message.id == lastUser?.id,
+                        sideReceipt = sideReceipt.takeIf { message.id == lastUser?.id },
                         // Like / dislike are left out of the design (they only ever worked for Codex chats); read aloud stays.
                         feedbackSupported = false,
                         feedback = state.chatFeedback[message.id],
@@ -661,7 +678,7 @@ internal fun ChatScreen(
                             else -> Modifier.animateItem(fadeInSpec = if (!glideEnabled || entrance.settling || arrival.settling) null else if (message.id == speakingId || message.settled || message.liveAnswer || message.phase == ChatPhase.FINAL_ANSWER)
                                     tween(220) else tween(260, delayMillis = 120),
                                 placementSpec = null, fadeOutSpec = null).revealRow(listState, rowKey, entrance, arrival)
-                        }.padding(bottom = if (sameCluster) 4.dp else 11.dp),
+                        }.padding(bottom = if (readAloudRow) 0.dp else if (sameCluster) 4.dp else 11.dp),
                     ) }
                     if (inFold) StepsReveal(!folded) { messageItem() } else messageItem()
                     if (mediaThread != null && !(folded && inFold)) for (image in message.images) {
@@ -672,11 +689,12 @@ internal fun ChatScreen(
                         if (fold.updates == 0) activityNavigation.open(fold.steps, wholeTurn = true) else openFolds[fold.turnId] = folded
                     }
                     activityTimeline.after[message.id]?.forEach { batch ->
-                        if (fold != null) StepsReveal(!folded) { OpenedFoldSteps(batch.steps) } else ActivityHistoryGroup(batch.steps, batch.working, batch.current) { activityNavigation.open(it) }
+                        if (fold != null) StepsReveal(!folded) { OpenedFoldSteps(batch.steps) }
+                        else if (!(stepsOnClock && batch.working)) ActivityHistoryGroup(batch.steps, batch.working, batch.current) { activityNavigation.open(it) }
                     }
                 }
             }
-            for (batch in activityTimeline.tail) {
+            for (batch in activityTimeline.tail) if (!(stepsOnClock && batch.working)) {
                 item(key = "activity-${batch.key}") { ActivityHistoryGroup(batch.steps, batch.working, batch.current) { activityNavigation.open(it) } }
             }
             item(key = "submission-status") {
@@ -689,7 +707,7 @@ internal fun ChatScreen(
                     return@item
                 }
                 // Keep the last passive label while its space closes. Held-message actions leave immediately.
-                val current = receipt?.let { it to submission?.phase }
+                val current = receipt?.takeIf { sideReceipt == null }?.let { it to submission?.phase }
                 val previous = remember(displayThreadId) { arrayOf(current) }
                 SideEffect { if (current != null) previous[0] = current }
                 StepsReveal(current != null, animateInitial = !opening) {
@@ -717,6 +735,18 @@ internal fun ChatScreen(
                         if (hint != null) Text(hint, style = AwType.Caption.copy(color = Aw.TextSecondary), textAlign = TextAlign.Center, maxLines = 2,
                             modifier = Modifier.padding(top = 2.dp))
                     }
+                }
+            }
+            item(key = "agent-bubble") {
+                // When the reply takes the bubble's place, the bubble leaves at once so nothing below jumps and the
+                // reply fades in where it stood. Otherwise (work stopped, an answer is needed) it folds away.
+                val newest = messages.lastOrNull()
+                val bubbleAbove = remember(displayThreadId) { arrayOfNulls<String>(1) }
+                if (thinkingBubble) bubbleAbove[0] = newest?.id
+                val replaced = !thinkingBubble && newest != null && newest.role != ChatRole.USER &&
+                    newest.kind != ChatMessageKind.PERMISSION && newest.id != bubbleAbove[0]
+                if (!skeletonShowing) StepsReveal(thinkingBubble, animateInitial = !opening, instantExit = replaced) {
+                    Box(Modifier.fillMaxWidth().padding(bottom = 11.dp)) { ThinkingBubble(palette, thinkingMark, workingLabel) }
                 }
             }
             itemsIndexed(agents, key = { _, agent -> "subagent:${agent.id}" }) { _, agent ->
@@ -787,8 +817,12 @@ internal fun ChatScreen(
                 }
             }
             item(key = "agent-thinking") {
-                if (!skeletonShowing) StepsReveal(showStandaloneActivity, animateInitial = !opening) {
-                    if (waitingLabel != null) WaitingActivityRow(waitingLabel, work.permissionPending, Modifier.padding(bottom = 11.dp))
+                val lastWaiting = remember(displayThreadId) { arrayOfNulls<String>(1) }
+                if (waitingLabel != null) lastWaiting[0] = waitingLabel
+                // With Steps on the clock this row only waits on the user; it keeps that caption while it folds away.
+                val waitingShown = waitingLabel ?: lastWaiting[0]?.takeIf { stepsOnClock }
+                if (!skeletonShowing) StepsReveal(showStandaloneActivity && !thinkingBubble, animateInitial = !opening) {
+                    if (waitingShown != null) WaitingActivityRow(waitingShown, work.permissionPending, Modifier.padding(bottom = 11.dp))
                     else if (isDot) DotThinkingRow(dotAvatar, dotMood, if (work.compacting) workingLabel else "$dotName is ${dotMood.activityLabel().lowercase()}", Modifier.padding(bottom = 11.dp))
                     else if (work.compacting) ThinkingRow(palette, thinkingMark, workingLabel, modifier = Modifier.padding(bottom = 11.dp))
                     else {
@@ -1147,6 +1181,33 @@ private fun TurnFoldChip(fold: TurnFold, open: Boolean, opensDetails: Boolean, o
     }
 }
 
+/**
+ * Where the reply will land while the agent works: its mark and the working label in a bubble that mirrors the
+ * user's. Only the mark moves; the label's light crosses it on the mark's own beat, so the two read as one gesture.
+ */
+@Composable
+private fun ThinkingBubble(palette: OrbPalette, mark: ProviderMark?, label: String, modifier: Modifier = Modifier) {
+    val clock = rememberGridSeconds()
+    val beat = thinkingBeatSeconds(mark)
+    val sweepAt = remember(beat) { { seconds: Float -> beatShimmerPosition(seconds, beat) } }
+    Row(
+        modifier
+            .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 5.dp))
+            .background(Aw.Surface)
+            .padding(start = 9.dp, end = 12.dp, top = 7.dp, bottom = 7.dp)
+            .semantics {
+                stateDescription = if (label == "Compacting session") label else "Agent is thinking"
+                liveRegion = LiveRegionMode.Polite
+            },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        if (mark == null) CloudOrb(palette, OrbMode.Thinking, 0f, 0f, Modifier.size(16.dp))
+        else ProviderMarkFigure(mark, working = true, Modifier.size(16.dp), seconds = clock)
+        ShimmerText(label, fontSize = 12.5.sp, fontWeight = FontWeight.Normal, sweepAt = sweepAt)
+    }
+}
+
 @Composable
 private fun ThinkingRow(palette: OrbPalette, mark: ProviderMark?, label: String, modifier: Modifier = Modifier, headline: ActivityHeadline? = null) {
     Row(
@@ -1173,6 +1234,7 @@ private fun ThinkingRow(palette: OrbPalette, mark: ProviderMark?, label: String,
 private fun ChatMessageItem(
     message: ChatMessage,
     deliveryInReceipt: Boolean,
+    sideReceipt: StatusKind? = null,
     showFeedback: Boolean,
     feedbackSupported: Boolean,
     feedback: FeedbackRating?,
@@ -1195,14 +1257,14 @@ private fun ChatMessageItem(
     if (message.text.isBlank() && message.images.isNotEmpty()) return
     when {
         message.kind == ChatMessageKind.PERMISSION -> PermissionCard(message, approvalMode, permissionPending, onPermissionResponse, modifier)
-        message.role == ChatRole.USER -> UserBubble(message, onOpenQuote, modifier, deliveryInReceipt = deliveryInReceipt)
+        message.role == ChatRole.USER -> UserBubble(message, onOpenQuote, modifier, deliveryInReceipt = deliveryInReceipt, sideReceipt = sideReceipt)
         else -> AnswerBlock(message, showFeedback, feedbackSupported, feedback, feedbackPending, feedbackEnabled, onRateMessage, readAloudPlayback, onReadAloud, questionVisible, questionsEnabled, asker, onAnswerQuestion, onReplyToQuestion, modifier)
     }
 }
 
 @Composable
 private fun UserBubble(message: ChatMessage, onOpenQuote: (io.github.sirbughunter.agenticwear.model.UserMessagePart.Quote) -> Boolean,
-    modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, deliveryInReceipt: Boolean = false) {
+    modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, deliveryInReceipt: Boolean = false, sideReceipt: StatusKind? = null) {
     val maskText = LocalPrivacyMask.current
     val parts = remember(message.text) { io.github.sirbughunter.agenticwear.model.userMessageParts(message.text) }
     val delivery = userDeliveryLabel(message.delivery)
@@ -1219,11 +1281,9 @@ private fun UserBubble(message: ChatMessage, onOpenQuote: (io.github.sirbughunte
                 tint = tint, modifier = Modifier.size(11.dp))
             Text(delivery, color = tint, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Medium)
         }
-        Column(
+        BubbleWithReceipt(sideReceipt) { Column(
             Modifier
                 .graphicsLayer { alpha = opacity }
-                .fillMaxWidth(0.88f)
-                .wrapContentWidth(Alignment.End)
                 .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomEnd = 5.dp, bottomStart = 16.dp))
                 .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = "Message options", onClick = onClick) else Modifier)
                 .background(Aw.SurfaceHigh)
@@ -1251,6 +1311,41 @@ private fun UserBubble(message: ChatMessage, onOpenQuote: (io.github.sirbughunte
                     }
                 }
             }
+        } }
+    }
+}
+
+/**
+ * A sent message's bubble, right-aligned at up to 88 % of the row, with its receipt just left of its last line: a
+ * spinner while sending, then a check that draws itself. It fits in the room the bubble already leaves free and fades
+ * out when the reply arrives.
+ */
+@Composable
+private fun BubbleWithReceipt(receipt: StatusKind?, bubble: @Composable () -> Unit) {
+    val shown = remember { arrayOfNulls<StatusKind>(1) }
+    if (receipt != null) shown[0] = receipt
+    val still = LocalMotionPaused.current || !ValueAnimator.areAnimatorsEnabled()
+    val visibility by animateFloatAsState(if (receipt != null) 1f else 0f, tween(if (still) 0 else 160), label = "bubble receipt")
+    val density = LocalDensity.current
+    // Centred on the last line: the bubble's 7 dp bottom padding plus half of its 17 sp line.
+    val lineCentre = with(density) { 7.dp.roundToPx() + 17.sp.roundToPx() / 2 }
+    val gap = with(density) { 6.dp.roundToPx() }
+    Layout(content = {
+        bubble()
+        Box(if (receipt == null) Modifier.graphicsLayer { alpha = visibility }.clearAndSetSemantics {}
+            else Modifier.graphicsLayer { alpha = visibility }.semantics {
+                contentDescription = if (receipt == StatusKind.Working) "Sending" else "Sent"
+                liveRegion = LiveRegionMode.Polite
+            }) {
+            shown[0]?.let { StatusIndicator(it) }
+        }
+    }) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val message = measurables[0].measure(Constraints(maxWidth = (width * .88f).toInt()))
+        val mark = measurables[1].measure(Constraints())
+        layout(width, message.height) {
+            message.place(width - message.width, 0)
+            mark.place((width - message.width - gap - mark.width).coerceAtLeast(0), message.height - lineCentre - mark.height / 2)
         }
     }
 }
@@ -1331,12 +1426,17 @@ private fun ReadAloudButton(speaking: Boolean, enabled: Boolean, status: String?
     val interactions = remember { MutableInteractionSource() }
     Box(
         Modifier
+            // 30 dp in the layout keeps the newest reply close to Reply; the 48 dp touch area reaches into the room below.
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints)
+                layout(placeable.width, 30.dp.roundToPx()) { placeable.place(0, 0) }
+            }
             .size(width = 38.dp, height = 48.dp)
             .clickable(enabled = enabled, role = Role.Button, interactionSource = interactions, indication = null) {
                 haptics.performHapticFeedback(HapticFeedbackType.ToggleOn); onClick()
             }
             .semantics { contentDescription = if (speaking) "Stop reading aloud" else "Read aloud"; stateDescription = if (speaking) status ?: "Preparing voice" else "Not speaking" },
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.TopCenter,
     ) {
         Box(Modifier.size(30.dp).pressScale(interactions, .9f, CircleShape).clip(CircleShape).background(if (speaking) Aw.SurfaceRaised else androidx.compose.ui.graphics.Color.Transparent), contentAlignment = Alignment.Center) {
             Icon(if (speaking) Icons.Rounded.Stop else Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null,
