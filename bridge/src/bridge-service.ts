@@ -62,7 +62,7 @@ import { MAX_AUDIO_BYTES } from "./limits.js";
 import { sanitizePublicText } from "./public-text.js";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { WatchCaptureAssembler, formatWatchCaptureMessage } from "./watch-capture.js";
+import { MAX_CAPTURE_ATTACHMENTS, WatchCaptureAssembler, formatWatchCaptureMessage } from "./watch-capture.js";
 import { DictationTraces, formatDictationTrace } from "./dictation-trace.js";
 import { z } from "zod";
 
@@ -1624,7 +1624,11 @@ export class BridgeService {
         }
         await this.send({ ...receipt.response, version: 1, kind: "watch.capture.ready", requestId: payload.requestId });
       };
-      if (isFinal) {
+      const attachmentIds = payload.attachmentIds ?? [];
+      if (payload.hold && attachmentIds.length > 0) throw new Error("A held capture cannot carry other captures.");
+      if (new Set(attachmentIds).size !== attachmentIds.length || attachmentIds.includes(payload.captureId))
+        throw new Error("Each capture can be attached only once.");
+      if (isFinal && !payload.hold) {
         const prior = await this.turnReceipts.get(receiptId, identity);
         if (prior) { await replay(prior); return; }
       }
@@ -1643,6 +1647,30 @@ export class BridgeService {
 
       try {
         if (!isFinal) throw new Error("Capture chunks must finish with the final chunk");
+        if (payload.hold) {
+          // Saved and kept; the upload that names it delivers it. Nothing reaches a chat yet.
+          this.watchCaptures.hold({
+            captureId: payload.captureId, filename: assembled.filename, savedPath: assembled.savedPath,
+            byteLength: assembled.byteLength, mediaType: assembled.mediaType, sha256: assembled.sha256,
+            buildCode: payload.buildCode, screen: payload.screen, textSize: payload.textSize,
+            width: payload.width, height: payload.height, durationMs: payload.durationMs,
+          });
+          await this.send({ version: 1, kind: "watch.capture.ready", requestId: payload.requestId,
+            captureId: payload.captureId, threadId: null, delivered: false, byteLength: assembled.byteLength });
+          return;
+        }
+        // Everything that can refuse the message runs before the delivery receipt begins.
+        const attached = attachmentIds.length > 0 ? await this.watchCaptures.held(attachmentIds) : [];
+        if (attached.length > 0 && payload.threadId && !isT3Id(payload.threadId) && this.desktopCloud?.owns(payload.threadId))
+          throw new Error("This chat takes one attachment. Nothing was sent.");
+        // Switch the model before the delivery receipt begins: a refused model leaves nothing sent and nothing unconfirmed.
+        if (payload.t3Selection) {
+          if (!payload.threadId || !isT3Id(payload.threadId))
+            throw new T3RequestError("A T3 model can only be chosen for a T3 chat. Nothing was sent.");
+          const { effort, serviceTier } = payload.t3Selection;
+          await this.t3.configure(payload.threadId, { ...payload.t3Selection,
+            effort: serviceTier !== undefined ? effort : effort ?? "medium" });
+        }
         const existing = await this.turnReceipts.begin(receiptId, identity);
         if (existing) { await replay(existing); return; }
         let noteText = payload.noteText?.trim() || undefined;
@@ -1730,7 +1758,8 @@ export class BridgeService {
         }
         const attachBrowserMedia = browserAttachment !== undefined;
         const attachBrowserImage = browserAttachment?.kind === "image";
-        const messageText = formatWatchCaptureMessage({
+        const earlierText = attached.map(capture => `${formatWatchCaptureMessage(capture)}\n\n`).join("");
+        const messageText = earlierText + formatWatchCaptureMessage({
           mediaType: assembled.mediaType,
           savedPath: assembled.savedPath,
           byteLength: assembled.byteLength,
@@ -1768,16 +1797,17 @@ export class BridgeService {
             await this.appServer.submitTurn(targetThreadId, messageText, this.config.defaultCwd, null, null, payload.requestId, undefined, action);
             this.appServer.markHot(targetThreadId);
           }
-          await this.watchCaptures?.recordDelivery?.({
+          const delivered = [...attached, { ...assembled, durationMs: payload.durationMs }].map(capture => ({
             threadId: targetThreadId,
             requestId: payload.requestId,
             ...(deliveredMessageId ? { messageId: deliveredMessageId } : {}),
-            filename: assembled.filename,
-            mediaType: assembled.mediaType,
-            sha256: assembled.sha256,
-            durationMs: payload.durationMs,
+            filename: capture.filename,
+            mediaType: capture.mediaType,
+            sha256: capture.sha256,
+            durationMs: capture.durationMs,
             messageText,
-          }).catch(() => undefined);
+          }));
+          await this.watchCaptures?.recordDeliveries?.(delivered).catch(() => undefined);
           this.cloudHistorySignatures?.delete?.(targetThreadId);
           this.keepChatWatched(targetThreadId);
           if (isT3Id(targetThreadId)) {
@@ -1821,6 +1851,7 @@ export class BridgeService {
           ...(noteText ? { noteText } : {}),
         } as const;
         await this.turnReceipts.finish(receiptId, receipt);
+        this.watchCaptures?.release?.(attachmentIds);
         await this.send(receipt);
       } finally {
         assembled.data.fill(0);
@@ -2089,7 +2120,10 @@ export class BridgeService {
       ...(models !== undefined ? { models, fastMode, chatSettings: { protocolVersion: 1, inherit: true }, draftPolish: { protocolVersion: 1, supported: true }, readAloudPush: { protocolVersion: 1, supported: true },
         // dictationTrace: transcription.create may carry trace:true and watch.capture.upload dictationRequestId/dictationWatchTimings.
         dictationTrace: { protocolVersion: 1, supported: true, destinationConsent: true } } : {}),
-      ...(t3.catalog && t3.catalog.providers.length > 0 ? { t3Catalog: t3.catalog } : {}),
+      // captureBundle: watch.capture.upload may hold captures and send up to this many in one message.
+      captureBundle: { protocolVersion: 1, maxAttachments: MAX_CAPTURE_ATTACHMENTS },
+      // captureSelection: this bridge accepts a model choice with a Watch capture.
+      ...(t3.catalog && t3.catalog.providers.length > 0 ? { t3Catalog: { ...t3.catalog, captureSelection: true } } : {}),
       ...(t3.problem ? { t3Problem: t3.problem } : {}), generatedAt: Date.now() };
     if (requestId !== undefined) snapshot.requestId = requestId;
     const preparedMs = Math.round(performance.now() - startedAt);

@@ -371,7 +371,7 @@ object PayloadCodec {
                 T3Project(id, title)
             }.distinctBy { it.id }
         }.orEmpty()
-        return T3Catalog(providers, project, projects)
+        return T3Catalog(providers, project, projects, json.optBoolean("captureSelection"))
     }
 
     fun t3CatalogJson(catalog: T3Catalog): String = JSONObject()
@@ -390,12 +390,22 @@ object PayloadCodec {
             }
         })
         .apply { catalog.projectTitle?.let { put("project", JSONObject().put("title", it)) } }
+        .apply { if (catalog.captureSelection) put("captureSelection", true) }
         .apply {
             if (catalog.projects.isNotEmpty()) put("projects", JSONArray().apply {
                 catalog.projects.take(MAX_T3_PROJECTS).forEach { put(JSONObject().put("id", it.id).put("title", it.title)) }
             })
         }
         .toString()
+
+    /** The model switch sent with a capture to a T3 chat. */
+    fun captureSelectionJson(choice: T3Choice): JSONObject {
+        require(isSafeId(choice.instanceId) && isSafeModelValue(choice.model))
+        return JSONObject().put("instanceId", choice.instanceId).put("model", choice.model).apply {
+            choice.effort?.let { put("effort", it) }
+            choice.serviceTier?.let { put("serviceTier", it) }
+        }
+    }
 
     fun t3CatalogFromJson(value: String): T3Catalog? = runCatching { decodeT3Catalog(JSONObject(value)) }.getOrNull()
 
@@ -1042,7 +1052,8 @@ object PayloadCodec {
 
     private fun decodeChatImages(array: JSONArray?): List<io.github.sirbughunter.agenticwear.model.ChatImage> = buildList {
         if (array == null) return@buildList
-        for (index in 0 until minOf(array.length(), 4)) {
+        // One Watch message can carry up to fifteen captures.
+        for (index in 0 until minOf(array.length(), 15)) {
             val entry = array.optJSONObject(index) ?: continue
             val id = entry.optString("id").takeIf(chatImageId::matches) ?: continue
             val label = cleanChatText(entry.optString("label"), 80).ifBlank { "Image" }

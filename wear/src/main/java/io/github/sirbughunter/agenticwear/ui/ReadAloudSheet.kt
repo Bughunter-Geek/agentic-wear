@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -248,10 +249,16 @@ internal fun ReadAloudSheet(
 
                 fun updateTempo(point: ReadAloudMeterPoint, targetVisualFraction: Float, draggingNow: Boolean) {
                     val prevStop = snappedStop
+                    val prevSpeed = draftSpeed
                     draftSpeed = point.speed
                     snappedStop = point.snappedStop
+                    // Every 0.1x level ticks lightly; the five main stops click strongly. (Many watches ignore TextHandleMove.)
+                    when (readAloudTempoHaptic(prevSpeed, point.speed)) {
+                        TempoHaptic.STOP -> haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        TempoHaptic.TICK -> haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+                        TempoHaptic.NONE -> Unit
+                    }
                     if (point.snappedStop != null && point.snappedStop != prevStop) {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         if (!still) {
                             sheetScope.launch {
                                 detentPulse.snapTo(0f)
@@ -740,13 +747,9 @@ internal fun ReadAloudReplyText(body: String, messageId: String, playback: State
         }
     }
     val isLight = AwTheme.isLight
-    val dimColor = if (isLight) Aw.TextTertiary else Color(0xFF777D7C)
+    val dimColor = readAloudDim(AwTheme.palette)
     val activeTextColor = if (isLight) Aw.Text else Color(0xFFF2F5FA)
-    val highlightBoxColor = when {
-        !isLight && AwTheme.theme == AwThemeId.GRAPHITE && AwTheme.amoled -> Color(0xFF233650)
-        isLight -> Aw.Primary.copy(alpha = 0.22f).compositeOver(Aw.Bg)
-        else -> Aw.Primary.copy(alpha = 0.30f).compositeOver(Aw.Surface)
-    }
+    val highlightBoxColor = readAloudHighlight(AwTheme.theme, AwTheme.amoled, AwTheme.palette)
     val quoteFlashColor = Aw.Primary.copy(alpha = if (isLight) 0.28f else 0.32f)
     val displayed = if (LocalPrivacyMask.current) remember(rendered) { AnnotatedString(captureSampleText(rendered.text)) } else rendered
     val highlighted = if (!reading) displayed else remember(displayed, activeSentence, dimColor, activeTextColor) {
@@ -841,8 +844,9 @@ internal fun textRangeRects(result: TextLayoutResult, rangeStart: Int, rangeEnd:
 }
 
 @Composable
-internal fun ReadAloudPill(playback: State<ReadAloudPlayback?>, speed: Float, messageId: String?,
-    onOpen: () -> Unit, onRestart: () -> Unit, onStop: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ReadAloudPill(playback: State<ReadAloudPlayback?>, speed: Float, messageId: String?, messages: List<ChatMessage>,
+    onOpen: () -> Unit, onSkip: (ReadAloudSkip) -> Unit, onRestart: () -> Unit, onStop: () -> Unit,
+    modifier: Modifier = Modifier, backdrop: ChatBackdrop? = null) {
     val active = playback.value?.takeIf { it.messageId == messageId }
     val still = LocalMotionPaused.current || !android.animation.ValueAnimator.areAnimatorsEnabled()
     AnimatedVisibility(
@@ -856,15 +860,21 @@ internal fun ReadAloudPill(playback: State<ReadAloudPlayback?>, speed: Float, me
         SideEffect { if (active != null) last[0] = active }
         val shown = active ?: last[0] ?: return@AnimatedVisibility
         key(shown.messageId) {
-            ReadAloudPillContent(shown, speed, active != null, onOpen, onRestart, onStop)
+            ReadAloudPillContent(shown, speed, active != null, messages, onOpen, onSkip, onRestart, onStop, backdrop)
         }
     }
 }
 
+internal val CHIP_SHADOW_ROOM = 12.dp
+
 @Composable
-private fun ReadAloudPillContent(current: ReadAloudPlayback, speed: Float, interactive: Boolean,
-    onOpen: () -> Unit, onRestart: () -> Unit, onStop: () -> Unit) {
+private fun ReadAloudPillContent(current: ReadAloudPlayback, speed: Float, interactive: Boolean, messages: List<ChatMessage>,
+    onOpen: () -> Unit, onSkip: (ReadAloudSkip) -> Unit, onRestart: () -> Unit, onStop: () -> Unit, backdrop: ChatBackdrop?) {
     val scope = rememberCoroutineScope()
+    // Looked up once per sentence, not on every playback tick.
+    val ahead = remember(current.messageId, current.script, current.progress.sentence, messages) {
+        readAloudSkipForward(current, messages)
+    }
     val offset = remember { Animatable(0f) }
     val latestStop by rememberUpdatedState(onStop)
     val canInteract by rememberUpdatedState(interactive)
@@ -872,7 +882,8 @@ private fun ReadAloudPillContent(current: ReadAloudPlayback, speed: Float, inter
     val still = LocalMotionPaused.current || !android.animation.ValueAnimator.areAnimatorsEnabled()
     // Swiped sideways like a notification, the chip ends the reading. Touch is read before the
     // chip moves, so the drag follows the finger rather than the moving chip.
-    Row(Modifier.pointerInput(interactive, still) {
+    // The outer room keeps the shadow inside the chip's own bounds while it fades in and out.
+    Row(Modifier.padding(CHIP_SHADOW_ROOM).pointerInput(interactive, still) {
             if (!interactive) return@pointerInput
             val tracker = VelocityTracker()
             fun settle() = scope.launch {
@@ -893,6 +904,7 @@ private fun ReadAloudPillContent(current: ReadAloudPlayback, speed: Float, inter
                 },
             )
         }.graphicsLayer {
+            compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.ModulateAlpha
             translationX = offset.value
             alpha = 1f - 0.7f * (abs(offset.value) / size.width.coerceAtLeast(1f)).coerceIn(0f, 1f)
         }.semantics {
@@ -900,19 +912,28 @@ private fun ReadAloudPillContent(current: ReadAloudPlayback, speed: Float, inter
                 if (canInteract) { latestStop(); true } else false
             })
         }
-        .clip(RoundedCornerShape(18.dp)).background(Aw.SurfaceRaised),
+        .floatingChip(backdrop, 18.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.clickable(enabled = interactive, role = Role.Button, onClick = onOpen).padding(horizontal = 10.dp, vertical = 9.dp),
+        // The clock gives way first, so both skip buttons keep their size on a small screen.
+        Row(Modifier.weight(1f, fill = false).clickable(enabled = interactive, role = Role.Button, onClick = onOpen)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             ReadAloudBars(active = !current.progress.paused && !current.progress.waiting, animateEnabled = interactive)
             Text(if (current.progress.paused) "Paused" else if (current.progress.waiting) "Buffering…" else
                 readAloudClock((current.script.positionMs(current.progress) / speed).toLong()),
-                color = Aw.Text, fontSize = 11.sp)
+                color = Aw.Text, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Box(Modifier.width(1.dp).height(16.dp).background(Aw.TextTertiary.copy(alpha = 0.3f)))
-        Box(Modifier.clickable(enabled = interactive, role = Role.Button, onClick = onRestart)
-            .semantics { contentDescription = "Read from beginning" }.padding(horizontal = 9.dp, vertical = 8.dp)) {
+        Box(Modifier.combinedClickable(enabled = interactive, role = Role.Button, onLongClickLabel = "Read from beginning",
+                onLongClick = onRestart,
+                onClick = { onSkip(readAloudSkipBack(current, messages)) })
+            .semantics { contentDescription = "Previous paragraph" }.padding(horizontal = 9.dp, vertical = 8.dp)) {
             Icon(Icons.Rounded.SkipPrevious, null, tint = Aw.Text, modifier = Modifier.size(18.dp))
+        }
+        Box(Modifier.clickable(enabled = interactive && ahead != null, role = Role.Button) { ahead?.let(onSkip) }
+            .semantics { contentDescription = "Next paragraph" }.padding(horizontal = 9.dp, vertical = 8.dp)) {
+            Icon(Icons.Rounded.SkipNext, null, tint = if (ahead != null) Aw.Text else Aw.Text.copy(alpha = 0.35f),
+                modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -936,7 +957,8 @@ private fun ReadAloudBars(active: Boolean, animateEnabled: Boolean = true) {
         }
     }
     val activeBarColor = if (!AwTheme.isLight && AwTheme.theme == AwThemeId.GRAPHITE) Color(0xFF8BB5FF) else Aw.Primary
-    Canvas(Modifier.size(width = 13.dp, height = 16.dp)) {
+    // Their own layer: the moving bars must not redraw the blurred surface behind them.
+    Canvas(Modifier.size(width = 13.dp, height = 16.dp).graphicsLayer {}) {
         val color = if (active) activeBarColor else Aw.TextTertiary
         // Animation state is read only during drawing, never by the surrounding chat composition.
         val currentPhase = phase

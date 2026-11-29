@@ -51,6 +51,12 @@ internal class ReadAloudFollow {
         return Rect(0f, first, 1f, last) to Rect(0f, top, 1f, bottom)
     }
 
+    /** Whether the spoken sentence is outside the unobscured chat; null while its text has no layout. */
+    fun isHidden(id: String, sentence: ReadAloudSentence, topInset: Float, bottomInset: Float): Boolean? {
+        val (line, safe) = target(id, sentence, topInset, bottomInset) ?: return null
+        return readingLineHidden(line.top, line.bottom, safe.top, safe.bottom)
+    }
+
     var flash by mutableStateOf<QuoteFlash?>(null)
     fun layoutText(id: String): String? = layouts[id]?.layoutInput?.text?.text
 
@@ -72,16 +78,33 @@ internal class ReadAloudFollow {
         }
         // Offscreen lazy rows need a layout before their text coordinates exist.
         snapshotFlow { target(id, sentence, topInset, bottomInset) }.filterNotNull().first()
+        // The chat first makes room for the chip, so "the end" means resting above it.
+        kotlinx.coroutines.withTimeoutOrNull(600) {
+            snapshotFlow { list.layoutInfo.afterContentPadding }.first { it >= bottomInset - 1f }
+        }
         withFrameNanos { }
         // One focus operation per sentence/start/seek/dismiss. Never chase manual scrolling afterwards.
         val (line, safe) = target(id, sentence, topInset, bottomInset) ?: return
-        val desiredTop = safe.top + ((safe.height - line.height) / 2f).coerceAtLeast(0f)
-        val distance = line.top - desiredTop
+        val info = list.layoutInfo
+        val toEnd = info.visibleItemsInfo.lastOrNull()?.takeIf { it.index == info.totalItemsCount - 1 }
+            ?.let { it.offset + it.size - (info.viewportEndOffset - bottomInset) }
+        val distance = readingScrollDistance(line.top, line.bottom, safe.top, safe.bottom, toEnd)
         if (kotlin.math.abs(distance) < 1f) return
         if (animate) list.animateScrollBy(distance, tween(350, easing = FastOutSlowInEasing))
         else list.scrollBy(distance)
     }
 }
+
+/**
+ * How far to scroll for the spoken line: to the chat's end, resting above the chip, whenever the line stays clear
+ * there; otherwise to the middle of the clear area.
+ */
+internal fun readingScrollDistance(top: Float, bottom: Float, safeTop: Float, safeBottom: Float, toEnd: Float?): Float =
+    if (toEnd != null && top - toEnd >= safeTop && bottom - toEnd <= safeBottom) toEnd
+    else top - (safeTop + (((safeBottom - safeTop) - (bottom - top)) / 2f).coerceAtLeast(0f))
+
+internal fun readingLineHidden(top: Float, bottom: Float, safeTop: Float, safeBottom: Float, slack: Float = 4f): Boolean =
+    top < safeTop - slack || bottom > safeBottom + slack
 
 /** Quoted words in a reply, flashed once after a tap on their quote. */
 internal data class QuoteFlash(val id: String, val start: Int, val end: Int, val serial: Long)

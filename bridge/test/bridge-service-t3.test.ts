@@ -196,7 +196,7 @@ describe("T3 Code in the chat list", () => {
     const snapshot = send.mock.calls[0]![0];
     expect(snapshot.kind).toBe("sessions.snapshot");
     expect(snapshot.sessions.map((item: { id: string }) => item.id)).toEqual(["t3:abc", "codex-1"]);
-    expect(snapshot.t3Catalog).toEqual(catalog);
+    expect(snapshot.t3Catalog).toEqual({ ...catalog, captureSelection: true });
     expect(snapshot.t3Problem).toBeUndefined();
   });
 

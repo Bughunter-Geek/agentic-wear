@@ -9,10 +9,14 @@ internal class ChatScrollIntent {
     var followLatest by mutableStateOf(true)
         private set
     private var userScrolling = false
+    /** Counts the reader's own scroll input, so an automatic correction can tell it has been taken over. */
+    var inputs = 0
+        private set
     private var towardsLatest = false
 
     fun userInput(delta: Float) {
         if (delta == 0f || !delta.isFinite()) return
+        inputs++
         followLatest = false
         userScrolling = true
         towardsLatest = delta > 0f

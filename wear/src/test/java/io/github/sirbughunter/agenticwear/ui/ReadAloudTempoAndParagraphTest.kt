@@ -84,6 +84,18 @@ class ReadAloudTempoAndParagraphTest {
         assertTrue(boundaries[0] < boundaries[1])
     }
 
+    @Test fun everyPointOfAListIsItsOwnStepWhetherOrNotBlankLinesSeparateThem() {
+        val script = readAloudScript(
+            "Here is the list:\n• First point. It has two sentences.\nand a wrapped line\n• Second point\n\n" +
+                "1. Numbered one\n2) Numbered two\n│ • Quoted point\nPlain 2024 was a year."
+        )
+        val starts = script.paragraphStarts().map { script.sentences[it].spoken }
+        assertEquals(listOf("Here is the list:", "First point.", "Second point", "1. Numbered one", "2) Numbered two",
+            "Quoted point"), starts)
+        // The wrapped line stays with its point, so one skip passes exactly one point.
+        assertEquals("Second point", script.sentences[script.nextParagraphSentence(1)!!].spoken)
+    }
+
     @Test fun dragVisualFractionTracksSubPixelFingerAndClampsLimits() {
         val midRaw = 0.8623f
         val midPoint = readAloudFractionToMeter(midRaw)

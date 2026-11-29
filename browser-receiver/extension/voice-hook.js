@@ -4,7 +4,7 @@
   const supportedUrl = url => isDotUrl(url) || /^https:\/\/chatgpt\.com\/local\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(url);
   if (window.__agenticWearNativeVoiceInstalled || !supportedUrl(location.href)) return;
   window.__agenticWearNativeVoiceInstalled = true;
-  const HOOK_VERSION = '0.4.1';
+  const HOOK_VERSION = '0.4.2';
   const Peer = window.RTCPeerConnection, Context = window.AudioContext, Worklet = window.AudioWorkletNode;
   const gum = navigator.mediaDevices?.getUserMedia?.bind(navigator.mediaDevices);
   const available = Boolean(Peer && Context && Worklet && gum && window.AgenticWearRemotePeer);

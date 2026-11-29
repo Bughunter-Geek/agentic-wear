@@ -187,3 +187,17 @@ internal fun computeWatchCaptureDotAngleFromFinger(
     val rawAngle = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat()
     return normalizeWatchCaptureDotAngleDeg(rawAngle, safeAngle)
 }
+
+/** What one upload does besides carrying its own capture. */
+/** The most captures one message can carry; the Mac advertises how many it takes. */
+const val MAX_WATCH_CAPTURE_ATTACHMENTS = 15
+
+internal data class CaptureBundle(val hold: Boolean = false, val attachmentIds: List<String> = emptyList())
+
+/**
+ * How many captures one message to [destination] may carry. Several go only through a Mac that offers it, to chats
+ * that read them as files; public feedback, Dot and browser chats take one.
+ */
+internal fun captureAttachmentLimit(destination: WatchCaptureDestination, source: String?, offered: Int): Int =
+    if (isFeedbackDestination(destination) || destination.threadId?.startsWith("dot:") == true ||
+        source == "dot" || source == "cloud") 1 else offered.coerceIn(1, MAX_WATCH_CAPTURE_ATTACHMENTS)

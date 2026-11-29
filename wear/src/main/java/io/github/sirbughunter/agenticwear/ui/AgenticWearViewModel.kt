@@ -276,6 +276,7 @@ class AgenticWearViewModel(application: Application) : AndroidViewModel(applicat
     private var growReading: ((ReadAloudScript) -> Unit)? = null
     private val unpairedReadHistory = ReadAloudHistory()
     private val readHistory get() = _state.value.feedbackPairingBinding?.let(::pairedReadAloudHistory) ?: unpairedReadHistory
+    private val readSilence = ReadAloudSilence()
 
     private val turnUpdates = io.github.sirbughunter.agenticwear.notification.TurnUpdateWindow()
 
@@ -967,6 +968,8 @@ class AgenticWearViewModel(application: Application) : AndroidViewModel(applicat
         noteText: String?,
         dictation: io.github.sirbughunter.agenticwear.data.DictationTraceLog.Entry?,
         followUpAction: FollowUpAction,
+        t3Selection: io.github.sirbughunter.agenticwear.model.T3Choice?,
+        bundle: CaptureBundle,
         beforeSendPart: (Boolean) -> Unit,
         onProgress: (Int, Int) -> Unit,
     ): Result<io.github.sirbughunter.agenticwear.data.WatchCaptureReplyResult> = kotlinx.coroutines.withContext(Dispatchers.IO) {
@@ -988,7 +991,17 @@ class AgenticWearViewModel(application: Application) : AndroidViewModel(applicat
                     followUpAction = followUpAction,
                     beforeSendPart = beforeSendPart,
                     onProgress = onProgress,
-                )
+                    t3Selection = t3Selection,
+                    hold = bundle.hold,
+                    attachmentIds = bundle.attachmentIds,
+                ).also {
+                    // The chat now runs on the chosen model: show its maker's mark before the bridge reports it.
+                    val before = _state.value.sessions.firstOrNull { session -> session.id == threadId }?.t3
+                    if (t3Selection != null && threadId != null && before != null) {
+                        sentT3Switch = SentT3Switch(threadId, before.instanceId, before.model, t3Selection)
+                        _state.update { state -> state.copy(sentT3Switch = sentT3Switch) }
+                    }
+                }
             } finally {
                 mediaBytes.fill(0)
             }
@@ -1014,6 +1027,7 @@ class AgenticWearViewModel(application: Application) : AndroidViewModel(applicat
             is io.github.sirbughunter.agenticwear.notification.AutoRead.Read -> {
                 pendingAutoRead = null
                 if (streamingReading?.messageId == next.message.id) return
+                if (!readSilence.allows(arrival.threadId, next.message.turnId)) return
                 val script = readAloudScriptOf(next.message)
                 val from = readHistory.firstUnspoken(arrival.threadId, arrival.replyId, script.size) ?: return
                 startReadAloud(next.message.id, script, from, quiet = true)
@@ -1021,7 +1035,18 @@ class AgenticWearViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    /** Ends the reading: the chip swiped away, or a reading left paused. Dismissing the sheet must not call this. */
+    /** The chip swiped away: stop, and read nothing more of this turn on its own. */
+    fun dismissReadAloud() {
+        val s = _state.value
+        s.chat?.let { chat ->
+            readSilence.silence(chat.threadId, listOfNotNull(
+                chat.messages.firstOrNull { it.id == s.speakingMessageId }?.turnId, chat.messages.lastOrNull()?.turnId))
+        }
+        pendingAutoRead = null
+        stopReadAloud()
+    }
+
+    /** Ends the reading, for the chip's swipe or a reading left paused. Dismissing the sheet must not call this. */
     fun stopReadAloud() {
         // Stopped on purpose: the streamed reply is not resumed at the end of the turn.
         streamingReading = null
@@ -1094,7 +1119,14 @@ class AgenticWearViewModel(application: Application) : AndroidViewModel(applicat
         // One reading runs through the reply's remaining blocks, so the audio of the next block is fetched while this one plays.
         // A reply still being written is read on its own; it grows through [growReading].
         val thread = _state.value.chat?.threadId ?: _state.value.selectedThreadId
+        // Asking for a reading yourself brings automatic reading of that turn back.
+        if (!quiet && thread != null) _state.value.chat?.messages?.firstOrNull { it.id == messageId }
+            ?.let { readSilence.lift(thread, it.turnId) }
+        // Going back while a reply is still being written: that reply is left out here and read as it grows afterwards.
+        val growing = streamingReading?.messageId?.takeIf { it != messageId }
+        if (growing != null) readHistory.forget(thread, growing)
         val candidates = if (textComplete && following) readAloudBlocks(_state.value.chat?.messages.orEmpty(), messageId, script)
+            .takeWhile { it.messageId != growing }
             else listOf(ReadAloudBlock(messageId, script, 0))
         var blocks = readHistory.claim(thread, candidates, manual = !quiet)
         if (blocks.isEmpty()) return
@@ -1160,6 +1192,7 @@ class AgenticWearViewModel(application: Application) : AndroidViewModel(applicat
         val visible = updateForeground && s.screen == WearScreen.CHAT && s.selectedThreadId == chat.threadId
         val canRead = s.speakingMessageId == null && _readAloudPlayback.value == null
         val next = turnUpdates.next(chat, visible, canRead) { readHistory.contains(chat.threadId, it) } ?: return
+        if (!readSilence.allows(chat.threadId, next.turnId)) return
         startReadAloud(next.id, readAloudScriptOf(next), 0, quiet = true, following = false)
     }
 
@@ -1223,7 +1256,7 @@ class AgenticWearViewModel(application: Application) : AndroidViewModel(applicat
         val chat = s.chat ?: return
         val message = io.github.sirbughunter.agenticwear.notification.liveAnswerToRead(
             chat, s.selectedThreadId, s.screen == WearScreen.CHAT) ?: return
-        if (readHistory.contains(chat.threadId, message.id)) return
+        if (readHistory.contains(chat.threadId, message.id) || !readSilence.allows(chat.threadId, message.turnId)) return
         val first = io.github.sirbughunter.agenticwear.notification.planStreamingRead(
             emptyList(), readAloudScriptOf(message).texts, io.github.sirbughunter.agenticwear.notification.liveAnswerFinished(chat, message))
         if (first !is io.github.sirbughunter.agenticwear.notification.StreamStep.Append || first.more.isEmpty()) return
@@ -2069,6 +2102,14 @@ class AgenticWearViewModel(application: Application) : AndroidViewModel(applicat
                 }
             }
         }
+    }
+
+    /** Looks for a newer build without ever starting a download or an install. */
+    fun refreshUpdateStatus() {
+        val update = _state.value.appUpdate
+        if (_state.value.demo) return
+        if (update.stage == UpdateStage.IDLE || update.stage == UpdateStage.CURRENT ||
+            (update.stage == UpdateStage.ERROR && update.release == null)) checkForUpdate(silent = false)
     }
 
     fun onUpdateAction() {

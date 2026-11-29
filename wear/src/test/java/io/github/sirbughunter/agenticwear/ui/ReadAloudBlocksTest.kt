@@ -16,6 +16,30 @@ class ReadAloudBlocksTest {
     private fun blocks(messages: List<ChatMessage>, id: String) =
         readAloudBlocks(messages, id, readAloudScript(messages.first { it.id == id }.text)) { readAloudScript(it.text) }
 
+    @Test fun theChipStepsByParagraphAndCrossesIntoTheNextMessageOfTheSameReply() {
+        val chat = listOf(message("a1", "One. Two.\n\nThree."), message("a2", "Four."), message("u", "Go.", ChatRole.USER),
+            message("a3", "Five."))
+        fun playing(id: String, sentence: Int, positionMs: Long = 0L) = ReadAloudPlayback(id,
+            readAloudScript(chat.first { it.id == id }.text),
+            ReadAloudProgress(sentence, positionMs, waiting = false, paused = false, durationsMs = listOf(4_000L, 4_000L, 4_000L)))
+        fun forward(playback: ReadAloudPlayback) =
+            readAloudSkipForward(playback, chat) { readAloudScript(it.text) }?.let { it.messageId to it.sentence }
+        assertEquals("a1" to 2, forward(playing("a1", 0)))
+        assertEquals("a2" to 0, forward(playing("a1", 2)))
+        assertEquals(null, forward(playing("a2", 0)))
+        fun back(playback: ReadAloudPlayback) =
+            readAloudSkipBack(playback, chat) { readAloudScript(it.text) }.let { it.messageId to it.sentence }
+        // Under way in the second paragraph: restart it. Just begun: the paragraph before.
+        assertEquals("a1" to 2, back(playing("a1", 2, 2_500L)))
+        assertEquals("a1" to 0, back(playing("a1", 2, 300L)))
+        // From the start of a message: the last paragraph of the one before it in this reply.
+        assertEquals("a1" to 2, back(playing("a2", 0, 300L)))
+        assertEquals("a2" to 0, back(playing("a2", 0, 2_000L)))
+        // Never past your own message, and the reply's first paragraph just starts again.
+        assertEquals("a3" to 0, back(playing("a3", 0)))
+        assertEquals("a1" to 0, back(playing("a1", 0)))
+    }
+
     @Test fun aReadingRunsThroughEveryLaterBlockOfTheReplyAndStopsAtTheUser() {
         val chat = listOf(message("u1", "Go.", ChatRole.USER), message("a1", "One. Two."), message("p", "Allow?", kind = ChatMessageKind.PERMISSION),
             message("a2", "Three."), message("empty", "---"), message("a3", "Four. Five. Six."), message("u2", "Thanks.", ChatRole.USER), message("a4", "Later."))
@@ -38,6 +62,8 @@ class ReadAloudBlocksTest {
         assertEquals(1, history.resumeAt("chat", "second"))
         assertEquals(1, history.claim("chat", middle, manual = false).size)
         assertEquals(emptyList<ReadAloudBlock>(), history.claim("chat", middle, manual = false))
+        history.forget("chat", "second")
+        assertEquals(1, history.claim("chat", middle, manual = false).size)
     }
 
     @Test fun reopenedActivityRetainsAutoClaimsAndAShortenedFinalDoesNotRepeatItsLastSentence() {

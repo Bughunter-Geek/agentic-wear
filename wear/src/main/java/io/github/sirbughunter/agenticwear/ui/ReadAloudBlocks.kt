@@ -5,6 +5,9 @@ import io.github.sirbughunter.agenticwear.model.ChatMessageKind
 import io.github.sirbughunter.agenticwear.model.ChatRole
 import io.github.sirbughunter.agenticwear.voice.ReadAloudProgress
 import io.github.sirbughunter.agenticwear.voice.ReadAloudScript
+import io.github.sirbughunter.agenticwear.voice.nextParagraphSentence
+import io.github.sirbughunter.agenticwear.voice.paragraphStarts
+import io.github.sirbughunter.agenticwear.voice.previousParagraphSentence
 
 /** One block of a reply inside a reading; its sentences start at [first] of the whole reading. */
 internal data class ReadAloudBlock(val messageId: String, val script: ReadAloudScript, val first: Int)
@@ -41,6 +44,41 @@ internal fun ReadAloudBlock.progressOf(progress: ReadAloudProgress): ReadAloudPr
     sentence = progress.sentence - first,
     durationsMs = List(script.size) { progress.durationsMs.getOrNull(first + it) })
 
+/** Where a skip button on the floating chip lands. */
+internal data class ReadAloudSkip(val messageId: String, val script: ReadAloudScript, val sentence: Int)
+
+/**
+ * Restarts the paragraph being read, or goes to the one before once it has only just begun. From the start of a
+ * message it goes to the last paragraph of the message before it in the same reply; at the reply's start it restarts.
+ */
+internal fun readAloudSkipBack(
+    current: ReadAloudPlayback, messages: List<ChatMessage>,
+    scriptOf: (ChatMessage) -> ReadAloudScript = ::readAloudScriptOf,
+): ReadAloudSkip {
+    current.script.previousParagraphSentence(current.progress.sentence, current.progress.positionMs, current.progress)
+        ?.let { return ReadAloudSkip(current.messageId, current.script, it) }
+    val at = messages.indexOfFirst { it.id == current.messageId }.coerceAtLeast(0)
+    val earlier = messages.subList(0, at).asReversed().asSequence()
+        .takeWhile { it.role != ChatRole.USER }
+        .filter { it.kind == ChatMessageKind.MESSAGE }
+        .map { it to scriptOf(it) }
+        .firstOrNull { it.second.size > 0 }
+        // A message whose full text has not loaded would change while it is read.
+        ?.takeUnless { it.first.truncated }
+        ?: return ReadAloudSkip(current.messageId, current.script, 0)
+    return ReadAloudSkip(earlier.first.id, earlier.second, earlier.second.paragraphStarts().last())
+}
+
+/** The next paragraph, else the next message of the same reply; null when nothing further can be read. */
+internal fun readAloudSkipForward(
+    current: ReadAloudPlayback, messages: List<ChatMessage>,
+    scriptOf: (ChatMessage) -> ReadAloudScript = ::readAloudScriptOf,
+): ReadAloudSkip? {
+    current.script.nextParagraphSentence(current.progress.sentence)?.let { return ReadAloudSkip(current.messageId, current.script, it) }
+    val later = readAloudBlocks(messages, current.messageId, current.script, scriptOf).getOrNull(1) ?: return null
+    return ReadAloudSkip(later.messageId, later.script, 0)
+}
+
 /** All automatic speech paths share these message identities, including blocks queued for the same reading. */
 internal class ReadAloudHistory(
     private val scheduled: LinkedHashMap<Pair<String?, String>, Int?> = LinkedHashMap()
@@ -52,6 +90,7 @@ internal class ReadAloudHistory(
     fun contains(thread: String?, id: String) = (thread to id) in scheduled
     fun resumeAt(thread: String?, id: String) = scheduled[thread to id]
     fun rewritten(thread: String?, id: String, from: Int) = record(thread, id, from)
+    fun forget(thread: String?, id: String) { scheduled.remove(thread to id) }
 
     fun firstUnspoken(thread: String?, id: String, sentenceCount: Int): Int? {
         val start = resumeAt(thread, id) ?: 0

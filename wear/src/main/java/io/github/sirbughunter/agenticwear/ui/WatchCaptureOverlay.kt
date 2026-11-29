@@ -84,6 +84,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import io.github.sirbughunter.agenticwear.data.forDestination
+import io.github.sirbughunter.agenticwear.model.ReasoningEffortPolicy
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -126,6 +127,8 @@ internal fun WatchCaptureOverlay(
         noteText: String?,
         dictation: io.github.sirbughunter.agenticwear.data.DictationTraceLog.Entry?,
         followUpAction: FollowUpAction,
+        t3Selection: io.github.sirbughunter.agenticwear.model.T3Choice?,
+        bundle: CaptureBundle,
         beforeSendPart: (Boolean) -> Unit,
         onProgress: (Int, Int) -> Unit,
     ) -> Result<WatchCaptureReplyResult>,
@@ -201,6 +204,17 @@ internal fun WatchCaptureOverlay(
     var recordingElapsedMs by remember { mutableLongStateOf(0L) }
 
     var pendingCapture by remember { mutableStateOf<CapturedWatchMedia?>(null) }
+    // Captures added before the newest one; they all go in the same message.
+    var earlierCaptures by remember { mutableStateOf(emptyList<CapturedWatchMedia>()) }
+    // The sheet steps aside while you take the next one.
+    var addingCapture by remember { mutableStateOf(false) }
+    var browsingAttachments by remember { mutableStateOf(false) }
+    var viewingAttachment by remember { mutableStateOf<CapturedWatchMedia?>(null) }
+    var confirmDiscard by remember { mutableStateOf(false) }
+    // Captures the Mac already holds from an interrupted send; a retry does not upload them again.
+    var heldIds by remember { mutableStateOf(emptySet<String>()) }
+    // Stays the same while captures are added, so choices made for this message survive.
+    var draftId by remember { mutableStateOf("") }
     // The chat this capture goes to when you picked one; null keeps the default (the open chat, else the fallback).
     var chosenDest by remember { mutableStateOf<WatchCaptureDestination?>(null) }
     var pickingDest by remember { mutableStateOf(false) }
@@ -256,7 +270,19 @@ internal fun WatchCaptureOverlay(
         )
     }
     val activeDest = chosenDest ?: destinations.first
-    var crossChatConfirmed by remember(pendingCapture?.captureId, attachedDictation?.requestId, activeDest.threadId) { mutableStateOf(false) }
+    var crossChatConfirmed by remember(draftId, attachedDictation?.requestId, activeDest.threadId) { mutableStateOf(false) }
+    // A model switch for this capture only; another destination or capture starts from the chat's own model again.
+    var captureModel by remember(draftId, activeDest.threadId) {
+        mutableStateOf<io.github.sirbughunter.agenticwear.model.T3Choice?>(null)
+    }
+    var pickingModel by remember(draftId, activeDest.threadId) { mutableStateOf(false) }
+    val bundleOffer = remember(draftId, addingCapture) { AppPreferences(context).captureAttachmentLimit }
+    val attachmentLimit = captureAttachmentLimit(activeDest,
+        state.sessions.firstOrNull { it.id == activeDest.threadId }?.source, bundleOffer)
+    val modelChat = state.sessions.firstOrNull { it.id == activeDest.threadId && it.source == "t3" }?.t3
+    // Permissions are left to the chat: this picker changes the model, effort and speed of the next turn only.
+    val modelCatalog = state.t3Catalog?.takeIf { it.captureSelection && modelChat != null }
+        ?.let { catalog -> catalog.copy(providers = catalog.providers.map { it.copy(runtimeModes = emptyList()) }) }
 
     fun cleanupPending() {
         VoiceSessionService.cancelCaptureNote(context)
@@ -271,6 +297,10 @@ internal fun WatchCaptureOverlay(
         capturedScreenLabel = null
         pendingCapture?.cleanup()
         pendingCapture = null
+        earlierCaptures.forEach { it.cleanup() }
+        earlierCaptures = emptyList()
+        addingCapture = false; browsingAttachments = false; viewingAttachment = null; confirmDiscard = false
+        heldIds = emptySet()
         confirmNewVoiceNote = false
         unconfirmedDestination = null
         uploadError = null
@@ -387,6 +417,18 @@ internal fun WatchCaptureOverlay(
 
     /** A new capture: remembers when and where it was taken, and says when its sheet waits for the dictation. */
     fun holdCapture(captured: CapturedWatchMedia, presetDestination: WatchCaptureDestination? = null) {
+        val labelled = captured.copy(screenLabel = currentScreenLabel())
+        val previous = pendingCapture
+        if (addingCapture && previous != null) {
+            // One more for the same message: destination, note and model stay as they are.
+            earlierCaptures = earlierCaptures + previous
+            pendingCapture = labelled
+            addingCapture = false
+            uploadError = null
+            if (latestState.recording || latestState.transcribing) showToast("Captured · review after dictation")
+            return
+        }
+        draftId = labelled.captureId
         chosenDest = presetDestination; pickingDest = false; showAllDest = false
         voiceNoteText = null
         noteError = null
@@ -395,14 +437,14 @@ internal fun WatchCaptureOverlay(
         editChoices = emptyList()
         attachedDictation = null
         capturedAtWallMs = System.currentTimeMillis()
-        capturedScreenLabel = currentScreenLabel()
-        pendingCapture = captured
+        capturedScreenLabel = labelled.screenLabel
+        pendingCapture = labelled
         if (latestState.recording || latestState.transcribing) showToast("Captured · review after dictation")
     }
 
     LaunchedEffect(pendingCapture, dictating) {
         val captured = pendingCapture ?: return@LaunchedEffect
-        if (dictating) return@LaunchedEffect
+        if (dictating || earlierCaptures.isNotEmpty()) return@LaunchedEffect
         attachedDictation = dictationForCapture(
             io.github.sirbughunter.agenticwear.data.DictationTraceLog.latest()?.takeIf {
                 it.pairBinding != null && it.pairBinding == latestState.feedbackPairingBinding
@@ -427,6 +469,8 @@ internal fun WatchCaptureOverlay(
             }
             pendingCapture?.cleanup()
             pendingCapture = null
+            earlierCaptures.forEach { it.cleanup() }
+            earlierCaptures = emptyList()
         }
     }
 
@@ -456,7 +500,7 @@ internal fun WatchCaptureOverlay(
     }
 
     fun startClipRecording() {
-        if (busy || recordingClip || pendingCapture != null || activity == null) return
+        if (busy || recordingClip || (pendingCapture != null && !addingCapture) || activity == null) return
         val maskClip = maskCaptures
         recordingMasked = maskClip
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -485,7 +529,7 @@ internal fun WatchCaptureOverlay(
         presetDestination: WatchCaptureDestination? = null,
         afterOverlayExitMs: Long = 0L,
     ) {
-        if (busy || recordingClip || pendingCapture != null || activity == null) return
+        if (busy || recordingClip || (pendingCapture != null && !addingCapture) || activity == null) return
         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
         busy = true
         scope.launch {
@@ -533,13 +577,19 @@ internal fun WatchCaptureOverlay(
         val captured = pendingCapture ?: return
         if (activeSend != null || unconfirmedDestination != null) return
         val dest = activeDest
+        val earlier = earlierCaptures
+        if (earlier.size + 1 > attachmentLimit) {
+            uploadError = "This destination takes one attachment. Open the stack and remove the others."
+            return
+        }
         val attempt = WatchCaptureSend(dest.label)
         activeSend = attempt
         uploadError = null
         sendProgress = if (isFeedbackDestination(dest)) "Posting publicly…" else "Sending…"
         val attachedNote = voiceNoteText
-        val screenName = capturedScreenLabel ?: currentScreenLabel()
+        val screenName = captured.screenLabel ?: capturedScreenLabel ?: currentScreenLabel()
         val dictation = attachedDictation?.takeUnless { isFeedbackDestination(dest) }?.forDestination(dest.threadId, crossChatConfirmed)
+        val chosenModel = captureModel?.takeIf { modelCatalog != null }
         attempt.start(scope) {
             if (isFeedbackDestination(dest)) {
                 val result = onSubmitFeedback(
@@ -562,6 +612,23 @@ internal fun WatchCaptureOverlay(
                 }
                 return@start
             }
+            val count = earlier.size + 1
+            // The earlier captures wait on the Mac; only the last upload delivers anything.
+            for ((position, item) in earlier.withIndex()) {
+                if (item.captureId in heldIds) continue
+                sendProgress = "Sending ${position + 1} of $count…"
+                val held = onUploadCapture(item, null, item.screenLabel ?: screenName, null, null, FollowUpAction.DEFAULT,
+                    null, CaptureBundle(hold = true), { attempt.beforeSendPart(false) }) { _, _ -> }
+                if (activeSend !== attempt) return@start
+                held.exceptionOrNull()?.let { error ->
+                    activeSend = null
+                    sendProgress = ""
+                    uploadError = error.message ?: "Could not send capture"
+                    return@start
+                }
+                heldIds = heldIds + item.captureId
+            }
+            if (count > 1) sendProgress = "Sending $count of $count…"
             val result = onUploadCapture(
                 captured,
                 dest.threadId,
@@ -569,11 +636,14 @@ internal fun WatchCaptureOverlay(
                 attachedNote,
                 dictation,
                 action,
+                chosenModel,
+                CaptureBundle(attachmentIds = earlier.map { it.captureId }),
                 attempt::beforeSendPart,
             ) { index, total ->
                 scope.launch {
                     if (activeSend === attempt) {
-                        sendProgress = if (total > 1) "Sending $index/$total…" else "Sending…"
+                        sendProgress = if (count > 1) "Sending $count of $count…"
+                            else if (total > 1) "Sending $index/$total…" else "Sending…"
                     }
                 }
             }
@@ -584,6 +654,8 @@ internal fun WatchCaptureOverlay(
                 showConfirmation(if (reply.delivered) "Sent to ${dest.label}" else "Saved on Mac")
             }.onFailure { error ->
                 sendProgress = ""
+                // The Mac may have refused because it no longer holds one: the next try uploads them all again.
+                heldIds = emptySet()
                 if (error is UnconfirmedWatchCapture) {
                     unconfirmedDestination = dest.label
                 } else uploadError = error.message ?: "Could not send capture"
@@ -605,6 +677,24 @@ internal fun WatchCaptureOverlay(
             cleanupPending()
             showToast("Send cancelled")
         }
+    }
+
+    /** Closing a message with several captures asks first: one swipe should not lose them all. */
+    fun requestDismiss() {
+        if (activeSend == null && unconfirmedDestination == null && earlierCaptures.isNotEmpty()) confirmDiscard = true
+        else dismissCapture()
+    }
+
+    fun removeAttachment(item: CapturedWatchMedia) {
+        if (activeSend != null) return
+        if (item.captureId == pendingCapture?.captureId) {
+            val previous = earlierCaptures.lastOrNull() ?: return cleanupPending()
+            earlierCaptures = earlierCaptures.dropLast(1)
+            pendingCapture = previous
+        } else earlierCaptures = earlierCaptures.filterNot { it.captureId == item.captureId }
+        item.cleanup()
+        uploadError = null
+        if (earlierCaptures.isEmpty()) browsingAttachments = false
     }
 
     fun beginVoiceNote(edit: Boolean) {
@@ -710,8 +800,27 @@ internal fun WatchCaptureOverlay(
             }
         }
 
+        if (addingCapture && !recordingClip && !shutterHidden) {
+            Row(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 24.dp)
+                    .clip(CircleShape)
+                    .background(Aw.Surface)
+                    .border(1.dp, Aw.Working.copy(alpha = 0.6f), CircleShape)
+                    .clickable(role = Role.Button) { addingCapture = false }
+                    .semantics { contentDescription = "Stop adding and go back" }
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(Icons.Rounded.PhotoCamera, contentDescription = null, tint = Aw.Working, modifier = Modifier.size(11.dp))
+                Text("Add · tap shot / hold clip · ✕", fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold, color = Aw.Text, maxLines = 1)
+            }
+        }
+
         // Movable dimmed edge dot (taps for shot, holds for up to 60s clip, drags around rim)
-        if (pendingCapture == null && !shutterHidden && widthPx > 0f && heightPx > 0f) {
+        if ((pendingCapture == null || addingCapture) && !shutterHidden && widthPx > 0f && heightPx > 0f) {
             val dragThresholdPx = with(density) { 6.dp.toPx() }
             val safeAngleDeg = normalizeWatchCaptureDotAngleDeg(dotAngleDeg)
             val rad = Math.toRadians(safeAngleDeg.toDouble())
@@ -839,7 +948,7 @@ internal fun WatchCaptureOverlay(
         // Confirmation & FluidVoice note flow inside Watch
         val currentCapture = pendingCapture
         AnimatedVisibility(
-            visible = currentCapture != null && !dictating,
+            visible = currentCapture != null && !dictating && !addingCapture,
             enter = fadeIn(tween(180)) + scaleIn(tween(240, easing = AwEase), initialScale = 0.94f),
             exit = fadeOut(tween(140)) + scaleOut(tween(140), targetScale = 0.96f),
         ) {
@@ -853,7 +962,7 @@ internal fun WatchCaptureOverlay(
                 val isDictatingNote = captureNote.phase == CaptureNotePhase.RECORDING ||
                     captureNote.phase == CaptureNotePhase.TRANSCRIBING
                 ReserveOverlayCrown()
-                BackHandler(enabled = !isDictatingNote && !viewingCapture) { dismissCapture() }
+                BackHandler(enabled = !addingCapture && !isDictatingNote && !viewingCapture) { requestDismiss() }
 
                 Box(Modifier.fillMaxSize().background(Aw.Bg)) {
                     if (unconfirmedDestination != null) {
@@ -862,6 +971,17 @@ internal fun WatchCaptureOverlay(
                             Text("Check ${unconfirmedDestination} before taking another capture.", color = Aw.Text)
                             AwOption("Done", null, false, onClick = { cleanupPending() })
                         }
+                    } else if (confirmDiscard) {
+                        BackHandler { confirmDiscard = false }
+                        AwScrollColumn(topPadding = 30.dp, bottomPadding = 36.dp, spacing = 8.dp) {
+                            AwScreenTitle("Discard ${earlierCaptures.size + 1} attachments?")
+                            AwPillButton("Keep them", { confirmDiscard = false }, modifier = Modifier.fillMaxWidth())
+                            AwOption("Discard all", null, false, onClick = { cleanupPending() })
+                        }
+                    } else if (browsingAttachments && earlierCaptures.isNotEmpty() && !sending) {
+                        BackHandler { browsingAttachments = false }
+                        CaptureAttachmentList(earlierCaptures + currentCapture, onView = { viewingAttachment = it },
+                            onRemove = { removeAttachment(it) }, onDone = { browsingAttachments = false })
                     } else if (confirmNewVoiceNote) {
                         NewVoiceNoteConfirmation(
                             existingNoteNotice = if (voiceNoteText.isNullOrBlank()) null
@@ -900,6 +1020,10 @@ internal fun WatchCaptureOverlay(
                             onPick = { chosen -> chosenDest = chosen; pickingDest = false; showAllDest = false },
                             onClose = { pickingDest = false; showAllDest = false },
                         )
+                    } else if (pickingModel && modelCatalog != null && !isDictatingNote && !sending) {
+                        BackHandler { pickingModel = false }
+                        T3ModelDialog(activeDest.threadId, activeDest.label, modelCatalog, captureModel, modelChat,
+                            newChat = false, onChoose = { captureModel = it }, onDone = { pickingModel = false })
                     } else if (viewingDictation && attachedDictation != null && !sending) {
                         BackHandler { viewingDictation = false }
                         CaptureDictationDetail(
@@ -936,7 +1060,9 @@ internal fun WatchCaptureOverlay(
                             spacing = 7.dp,
                         ) {
                             val isFeedbackDest = isFeedbackDestination(activeDest)
-                            val title = if (currentCapture.kind == WatchCaptureKind.VIDEO) {
+                            val title = if (earlierCaptures.isNotEmpty()) {
+                                "${earlierCaptures.size + 1} attachments · ${formatCaptureSize((earlierCaptures + currentCapture).sumOf { it.byteLength })}"
+                            } else if (currentCapture.kind == WatchCaptureKind.VIDEO) {
                                 "Clip · ${formatCaptureDuration(currentCapture.durationMs)} · ${formatCaptureSize(currentCapture.byteLength)}"
                             } else {
                                 "Shot · ${formatCaptureSize(currentCapture.byteLength)}"
@@ -946,34 +1072,19 @@ internal fun WatchCaptureOverlay(
                                 Text("Posts publicly on GitHub", fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold, color = Aw.Attention, maxLines = 1)
                             }
 
-                            Box(
-                                Modifier
-                                    .size(if (hasExtraContent) 42.dp else 60.dp)
-                                    .clip(CircleShape)
-                                    .background(Aw.Surface)
-                                    .border(1.5.dp, Aw.LineStrong, CircleShape)
-                                    .clickable(enabled = !sending, role = Role.Button) { viewingCapture = true }
-                                    .semantics {
-                                        contentDescription = if (currentCapture.kind == WatchCaptureKind.VIDEO) "Play captured clip" else "View captured screenshot"
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                currentCapture.preview?.let { bmp ->
-                                    Image(
-                                        bitmap = bmp,
-                                        contentDescription = "Capture preview",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                }
-                                if (currentCapture.kind == WatchCaptureKind.VIDEO) {
-                                    Box(
-                                        Modifier.size(22.dp).clip(CircleShape).background(Color.Black.copy(alpha = .55f)),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-                                    }
-                                }
+                            val attached = earlierCaptures + currentCapture
+                            CaptureAttachmentRow(
+                                captures = attached,
+                                size = if (hasExtraContent) 42.dp else 60.dp,
+                                canAdd = attached.size < attachmentLimit,
+                                offersMore = attachmentLimit > 1,
+                                enabled = !sending,
+                                onOpen = { if (attached.size > 1) browsingAttachments = true else viewingCapture = true },
+                                onAdd = { uploadError = null; addingCapture = true },
+                            )
+                            if (attached.size > attachmentLimit) {
+                                Text("This destination takes one attachment", fontSize = 10.5.sp, color = Aw.Attention,
+                                    textAlign = TextAlign.Center)
                             }
 
                             // Destination pill: opens the picker (open chat, recently used chats, all chats, Mac only).
@@ -1001,6 +1112,34 @@ internal fun WatchCaptureOverlay(
                                     textAlign = TextAlign.Center,
                                 )
                                 Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = Aw.Working, modifier = Modifier.size(14.dp))
+                            }
+
+                            // Model pill, T3 chats only: the model and effort this capture will be answered with.
+                            if (modelCatalog != null && modelChat != null && !isFeedbackDest) {
+                                val modelName = captureModel?.label ?: modelChat.modelLabel
+                                val effort = (if (captureModel != null) captureModel?.effort else modelChat.effort)
+                                    ?.let { ReasoningEffortPolicy.label(it) }
+                                val summary = listOfNotNull(modelName, effort).joinToString(" · ")
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(CircleShape)
+                                        .background(Aw.SurfaceRaised)
+                                        .border(1.dp, Aw.Line, CircleShape)
+                                        .clickable(enabled = !sending, role = Role.Button, onClickLabel = "Change model") {
+                                            pickingModel = true
+                                            uploadError = null
+                                        }
+                                        .semantics(mergeDescendants = true) { contentDescription = "Model $summary. Change" }
+                                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(summary, fontSize = 11.sp, color = if (captureModel != null) Aw.AccentText else Aw.TextSecondary,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                                        textAlign = TextAlign.Center)
+                                    Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = Aw.Working, modifier = Modifier.size(14.dp))
+                                }
                             }
 
                             val dictation = attachedDictation
@@ -1245,7 +1384,7 @@ internal fun WatchCaptureOverlay(
                                         .size(36.dp)
                                         .clip(CircleShape)
                                         .background(Aw.SurfaceRaised)
-                                        .clickable(role = Role.Button) { dismissCapture() }
+                                        .clickable(role = Role.Button) { requestDismiss() }
                                         .semantics { contentDescription = if (sending) "Cancel upload" else "Discard capture" },
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -1261,6 +1400,9 @@ internal fun WatchCaptureOverlay(
                 }
                 if (viewingCapture && !sending) {
                     FeedbackCaptureViewer(currentCapture) { viewingCapture = false }
+                }
+                viewingAttachment?.takeIf { !sending }?.let { shown ->
+                    FeedbackCaptureViewer(shown) { viewingAttachment = null }
                 }
             }
         }

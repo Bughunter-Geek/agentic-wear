@@ -1,5 +1,11 @@
 package io.github.sirbughunter.agenticwear.ui
 
+import io.github.sirbughunter.agenticwear.update.MAX_NOTE_BUILDS
+import io.github.sirbughunter.agenticwear.update.UpdateBuildNotes
+import io.github.sirbughunter.agenticwear.update.UpdateNote
+import io.github.sirbughunter.agenticwear.update.UpdateStage
+import io.github.sirbughunter.agenticwear.update.UpdateUiState
+
 internal enum class ChangelogKind(val emoji: String) {
     BIG("🎉"),
     COOL("🔥"),
@@ -31,9 +37,46 @@ internal data class ChangelogSection(
     val releases: List<ChangelogRelease>,
 )
 
+/** What an offered update adds to the installed build, newest first. Empty when its manifest carries no notes. */
+internal fun pendingReleases(update: UpdateUiState, installedBuild: Int): List<ChangelogRelease> =
+    update.release?.takeIf { it.versionCode > installedBuild }?.notes.orEmpty()
+        .filter { it.build > installedBuild }
+        .map { release ->
+            ChangelogRelease(release.items.map { note ->
+                ChangelogItem(ChangelogKind.entries.firstOrNull { it.name == note.kind } ?: ChangelogKind.POLISH,
+                    note.title, note.detail)
+            }, buildCode = release.build)
+        }
+
+/** Whether this is the newest build, in words; null where updates are not configured. */
+internal fun updateStatusLine(update: UpdateUiState): String? {
+    if (!update.enabled) return null
+    val offered = update.release?.versionCode
+    return when (update.stage) {
+        UpdateStage.CURRENT -> "You’re on the newest build"
+        UpdateStage.AVAILABLE, UpdateStage.DOWNLOADING, UpdateStage.READY ->
+            offered?.let { "Build $it is available" } ?: "An update is available"
+        UpdateStage.CHECKING -> "Checking for a newer build…"
+        UpdateStage.IDLE -> "Tap to check for a newer build"
+        UpdateStage.ERROR -> "Couldn’t check · tap to retry"
+    }
+}
+
+/** The history an update manifest carries for [build]: the private history for the owner's track, else the public Beta's. */
+internal fun releaseNotesForUpdate(build: Int, owner: Boolean): List<UpdateBuildNotes> =
+    (if (owner) ownerChangelogSections().flatMap { it.releases } else PUBLIC_BETA_CHANGELOG)
+        .filter { release -> release.buildCode?.let { it <= build } == true }
+        .sortedByDescending { it.buildCode }
+        .distinctBy { it.buildCode }
+        .take(MAX_NOTE_BUILDS)
+        .map { release ->
+            UpdateBuildNotes(release.buildCode!!, release.items.map { UpdateNote(it.kind.name, it.title, it.detail) })
+        }
+
 internal fun watchChangelogSections(isPaired: Boolean): List<ChangelogSection> = buildList {
     if (isPaired) addAll(ownerChangelogSections())
-    add(ChangelogSection("Public releases", PUBLIC_CHANGELOG))
+    add(ChangelogSection("Public Beta releases", PUBLIC_BETA_CHANGELOG))
+    add(ChangelogSection("Public Alpha releases", PUBLIC_CHANGELOG))
 }
 
 private fun publicRelease(version: String, kind: ChangelogKind, title: String, detail: String) =
@@ -42,31 +85,78 @@ private fun publicRelease(version: String, kind: ChangelogKind, title: String, d
 private fun publicRelease(version: String, vararg items: ChangelogItem) =
     ChangelogRelease(items.toList(), versionName = version)
 
+// Public Beta releases, summarised from the public changelog. Add each public build here before releasing it.
+internal val PUBLIC_BETA_CHANGELOG = listOf(
+    ChangelogRelease(
+        items = listOf(
+            ChangelogItem(ChangelogKind.BIG, "Several captures in one message",
+                "Tap + beside a screenshot or clip to take more. Up to 15 arrive together. Needs Mac companion 0.4.2."),
+            ChangelogItem(ChangelogKind.BIG, "See what’s new before updating",
+                "Offered updates list their changes under Settings → Updates and in What’s new."),
+            ChangelogItem(ChangelogKind.COOL, "Glass read-aloud chip",
+                "A floating see-through chip, tinted to each theme, with the chat softly blurred behind it."),
+            ChangelogItem(ChangelogKind.COOL, "Skip from the chip",
+                "⏮ and ⏭ move by paragraph and list point, also into earlier messages. Hold ⏮ to restart the message."),
+            ChangelogItem(ChangelogKind.COOL, "Change model from a capture",
+                "Pick the model and effort for a T3 chat before sending. Needs Mac companion 0.4.2."),
+            ChangelogItem(ChangelogKind.COOL, "Speed meter vibrations",
+                "Feel a tick as you drag through reading speeds, stronger at 0.5×, 1×, 1.5×, 2× and 3×."),
+            ChangelogItem(ChangelogKind.POLISH, "Reading stays with you",
+                "The chat follows the spoken sentence. Swiping the chip away keeps the rest of that turn quiet."),
+            ChangelogItem(ChangelogKind.POLISH, "Build numbers on updates",
+                "The update row names the build being offered."),
+        ),
+        versionName = "2.0 Beta 2 pre-release",
+        buildCode = 423,
+    ),
+    ChangelogRelease(
+        items = listOf(
+            ChangelogItem(ChangelogKind.COOL, "Thinking bubble",
+                "While your agent works, its animated mark and a shimmering Thinking label appear where the reply will land."),
+            ChangelogItem(ChangelogKind.COOL, "Steps beside the clock",
+                "A live step count by the time opens what the agent is doing."),
+            ChangelogItem(ChangelogKind.POLISH, "Smaller sent receipt",
+                "A spinner and then a check sit beside your message."),
+            ChangelogItem(ChangelogKind.POLISH, "Replies closer to Reply",
+                "The newest answer sits lower, with less empty space above Reply."),
+        ),
+        versionName = "2.0 Beta 1 hotfix 2",
+        buildCode = 404,
+    ),
+    ChangelogRelease(
+        items = listOf(
+            ChangelogItem(ChangelogKind.POLISH, "Readable light themes",
+                "The clock, Working label and feedback capture banner are readable in light themes."),
+            ChangelogItem(ChangelogKind.COOL, "Optional delivery reports",
+                "Share delivery counts under Settings → Chats & alerts. Sharing starts off."),
+        ),
+        versionName = "2.0 Beta 1 hotfix 1",
+        buildCode = 399,
+    ),
+    ChangelogRelease(
+        items = listOf(
+            ChangelogItem(ChangelogKind.BIG, "A redesigned Watch app",
+                "Every screen was reworked for round displays, with edge buttons and a grouped Settings menu."),
+            ChangelogItem(ChangelogKind.BIG, "Themes, Light mode and text size",
+                "Eight themes with Light mode, optional AMOLED black and global text sizing."),
+            ChangelogItem(ChangelogKind.BIG, "T3 Code and more agents",
+                "Use T3 Code chats with Codex, Claude and Gemini models, and answer approvals in chat."),
+            ChangelogItem(ChangelogKind.BIG, "Read-aloud player",
+                "Hold a sentence to listen from there, with highlighting, speed control and a Mac voice."),
+            ChangelogItem(ChangelogKind.COOL, "Dictation and spoken edits",
+                "Dictate through your Mac or the Watch, then revise drafts by voice."),
+            ChangelogItem(ChangelogKind.COOL, "Screenshots, clips and feedback",
+                "Capture the screen, add a voice note and share it to a chat or GitHub."),
+            ChangelogItem(ChangelogKind.POLISH, "Smoother and lighter",
+                "Steadier scrolling, faster lists, safer draft routing and fewer wake-ups."),
+        ),
+        versionName = "2.0 Beta 1",
+        buildCode = 394,
+    ),
+)
+
 // Summarised from GitHub releases and the OTA history, including the withdrawn 0.6.39 bootstrap.
 private val PUBLIC_CHANGELOG = listOf(
-    publicRelease(
-        "2.0.0-beta.1",
-        ChangelogItem(ChangelogKind.BIG, "Take your agents with you",
-            "Search local, cloud and T3 Code chats. Switch supported providers in a T3 conversation and keep its history, model and effort."),
-        ChangelogItem(ChangelogKind.COOL, "Follow work and make decisions",
-            "Expand completed steps, answer questions and review eligible approval requests. Choose alerts only if you prefer to decide on the desktop."),
-        ChangelogItem(ChangelogKind.COOL, "Keep drafts and check delivery",
-            "Review voice edits, save drafts and check an uncertain send. Queue or steer a follow-up where supported."),
-        ChangelogItem(ChangelogKind.BIG, "Listen to replies",
-            "Hold a sentence to start. Follow the highlight, skip by paragraph, adjust the crown volume or choose a tempo from 0.5× to 3×."),
-        ChangelogItem(ChangelogKind.COOL, "Speak a draft or capture note",
-            "Use Fluid Speech Pro on your configured Mac or the system speech recognizer on your Watch. Review the words before sending."),
-        ChangelogItem(ChangelogKind.BIG, "Share a screenshot or clip",
-            "Take a screenshot or clip from Leave feedback, preview it and choose whether to share it. Enable the capture dot for other screens. Hide private text masks chat text and mutes clips."),
-        ChangelogItem(ChangelogKind.COOL, "Feedback from your wrist",
-            "Open a text draft from Settings and review it on GitHub before posting. Captures can still go to a supported agent chat."),
-        ChangelogItem(ChangelogKind.COOL, "Make the Watch yours",
-            "Choose light or dark themes, pure black and text size. Open activity from the clock and see signed updates in Settings."),
-        ChangelogItem(ChangelogKind.POLISH, "Smoother chats and quieter idle time",
-            "Turn the crown to scroll chat history again after focus changes. Quieter refreshes and idle animations reduce background work."),
-        ChangelogItem(ChangelogKind.POLISH, "Replies return from Chrome",
-            "The matching receiver recovers cloud answers and chat history when you reopen a conversation."),
-    ),
     publicRelease("0.6.39-alpha", ChangelogKind.COOL, "Paired tester updates",
         "Added opt-in paired testing alongside the public updater. This updater-only build was withdrawn and the public feed returned to 0.6.38."),
     publicRelease(

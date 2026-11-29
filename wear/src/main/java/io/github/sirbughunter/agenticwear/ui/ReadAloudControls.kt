@@ -79,6 +79,16 @@ internal fun readAloudPaceLabel(speed: Float): String {
     }
 }
 
+/** How a tempo change should feel: nothing, a light level tick, or a strong click on a main stop. */
+internal enum class TempoHaptic { NONE, TICK, STOP }
+
+/** A main stop that is reached or passed clicks, so a fast swipe over one is still felt; other 0.1x levels tick. */
+internal fun readAloudTempoHaptic(previous: Float, next: Float): TempoHaptic = when {
+    kotlin.math.abs(next - previous) < 0.05f -> TempoHaptic.NONE
+    READ_ALOUD_SPEED_STOPS.any { (previous < it && next >= it) || (previous > it && next <= it) } -> TempoHaptic.STOP
+    else -> TempoHaptic.TICK
+}
+
 /** Piecewise-even rail position across [READ_ALOUD_SPEED_STOPS] so slower speeds have generous drag room. */
 internal fun readAloudSpeedToFraction(speed: Float): Float {
     val clean = normalizeReadAloudSpeed(speed)

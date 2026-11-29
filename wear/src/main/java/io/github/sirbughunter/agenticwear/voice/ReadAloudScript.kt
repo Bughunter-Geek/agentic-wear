@@ -135,6 +135,8 @@ private const val CLOSERS = "\"')]”’»"
 private val ABBREVIATIONS = setOf("mr.", "mrs.", "ms.", "dr.", "st.", "no.", "vs.", "approx.", "inc.", "ltd.", "e.g.", "i.e.", "ca.", "fig.")
 private val LIST_MARKER = Regex("^(?:[•│]\\s*)?(?:\\d+[.)])?$")
 private val SPACES = Regex("\\s+")
+/** A shown line that opens a list point: a bullet or a number, possibly inside a quote. */
+private val LIST_ITEM = Regex("^\\s*(?:│\\s*)?(?:•|\\d{1,3}[.)])\\s")
 
 /**
  * Splits [text], exactly as shown on screen, into sentences. Lines starting inside [code]
@@ -150,7 +152,8 @@ internal fun readAloudScript(text: String, code: List<IntRange> = emptyList()): 
         if (codeStart >= 0) out += ReadAloudSentence(codeStart, codeEnd, "Code omitted.", paragraph)
         codeStart = -1
     }
-    fun nextParagraph() { if (blank && out.isNotEmpty()) paragraph++; blank = false }
+    // A blank line starts a new paragraph, and so does each point of a list, so skipping can step through it.
+    fun nextParagraph(listItem: Boolean = false) { if ((blank || listItem) && out.isNotEmpty()) paragraph++; blank = false }
     var lineStart = 0
     while (lineStart <= text.length) {
         val lineEnd = text.indexOf('\n', lineStart).let { if (it < 0) text.length else it }
@@ -160,7 +163,10 @@ internal fun readAloudScript(text: String, code: List<IntRange> = emptyList()): 
         } else {
             flushCode()
             if (text.substring(lineStart, lineEnd).isBlank()) blank = true
-            else { nextParagraph(); splitLine(text, lineStart, lineEnd, paragraph, out) }
+            else {
+                nextParagraph(LIST_ITEM.containsMatchIn(text.substring(lineStart, lineEnd)))
+                splitLine(text, lineStart, lineEnd, paragraph, out)
+            }
         }
         lineStart = lineEnd + 1
     }

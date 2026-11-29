@@ -40,6 +40,7 @@ data class AppRelease(
     val expiresAt: Long? = null,
     val origin: UpdateOrigin = UpdateOrigin.PUBLIC,
     val manifestUrl: String? = null,
+    val notes: List<UpdateBuildNotes> = emptyList(),
 )
 
 data class UpdateUiState(
@@ -189,6 +190,7 @@ class AppUpdateManager(private val context: Context) {
             .put("origin", release.origin.name)
             .put("manifestUrl", release.manifestUrl)
             .apply { release.apkSize?.let { put("apkSize", it) }; release.expiresAt?.let { put("expiresAt", it) } }
+            .apply { if (release.notes.isNotEmpty()) put("notes", encodeUpdateNotes(release.notes)) }
             .toString()
         updatePreferences.edit().putString(KEY_CACHED_RELEASE, encoded).commit()
     }
@@ -268,7 +270,7 @@ class AppUpdateManager(private val context: Context) {
         validatedUrl(resolvedApkUrl.toString())
         val expiresAt = json.optLong("expiresAt", -1L).takeIf { it > 0L }
         return AppRelease(versionCode, versionName, resolvedApkUrl.toString(), sha256, apkSize, expiresAt,
-            source.origin, source.url.toString()).also(::validateRelease)
+            source.origin, source.url.toString(), parseUpdateNotes(json.optJSONArray("notes"), versionCode)).also(::validateRelease)
     }
 
     fun isReleaseEligible(release: AppRelease): Boolean = release.versionCode > BuildConfig.VERSION_CODE &&

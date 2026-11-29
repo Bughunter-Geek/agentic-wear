@@ -46,6 +46,8 @@ import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.Text
 import io.github.sirbughunter.agenticwear.BuildConfig
+import io.github.sirbughunter.agenticwear.update.UpdateStage
+import io.github.sirbughunter.agenticwear.update.UpdateUiState
 
 internal class ChangelogBrowseState(
     val scroll: LazyListState,
@@ -75,7 +77,11 @@ internal fun ChangelogScreen(
     isSwipeBackground: Boolean,
     onOpenRelease: (ChangelogRelease) -> Unit,
     onOpenFeedback: () -> Unit,
+    update: UpdateUiState = UpdateUiState(),
+    onUpdateStatus: () -> Unit = {},
 ) {
+    val pending = remember(update.release) { pendingReleases(update, BuildConfig.VERSION_CODE) }
+    val status = updateStatusLine(update)
     val sections = remember(isPaired) { watchChangelogSections(isPaired) }
     val installed = remember(sections) {
         sections.firstNotNullOfOrNull { section ->
@@ -122,6 +128,13 @@ internal fun ChangelogScreen(
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(top = 2.dp),
                     )
+                }
+            }
+            if (status != null) {
+                item(key = "update-status") { UpdateStatusRow(update.stage, status, onUpdateStatus) }
+                if (pending.isNotEmpty()) {
+                    item(key = "pending-heading") { AwSectionLabel("Coming with the update") }
+                    pending.forEach { releaseRow(it, browse, onOpenRelease) }
                 }
             }
             if (installed != null) {
@@ -178,6 +191,27 @@ internal fun ChangelogScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun UpdateStatusRow(stage: UpdateStage, status: String, onClick: () -> Unit) {
+    val waiting = stage in setOf(UpdateStage.AVAILABLE, UpdateStage.DOWNLOADING, UpdateStage.READY)
+    AwRowCard(onClick = onClick, minHeight = 48.dp) {
+        Text(if (stage == UpdateStage.CURRENT) "✅" else if (waiting) "⬆️" else "🔄", fontSize = 14.sp)
+        AwRowText(status, if (waiting) "Not installed yet · tap to update" else "Build ${BuildConfig.VERSION_CODE} installed",
+            Modifier.weight(1f))
+    }
+}
+
+/** On the Updates page: what the offered build changes, opened on request. */
+@Composable
+internal fun UpdateNotesCard(releases: List<ChangelogRelease>) {
+    var open by rememberSaveable(releases.first().buildCode) { mutableStateOf(false) }
+    ChangelogDisclosure("What’s new in build ${releases.first().buildCode}", open) { open = !open }
+    if (open) releases.forEach { release ->
+        if (releases.size > 1) AwSectionLabel(release.label)
+        release.items.forEach { ChangelogItemCard(it) }
     }
 }
 
@@ -281,11 +315,13 @@ internal fun ChangelogReleaseScreen(
     releaseLabel: String?,
     isPaired: Boolean,
     onBack: () -> Unit,
+    update: UpdateUiState = UpdateUiState(),
 ) {
-    val release = remember(releaseLabel, isPaired) {
-        watchChangelogSections(isPaired).firstNotNullOfOrNull { section ->
-            section.releases.firstOrNull { it.label == releaseLabel }
-        }
+    val release = remember(releaseLabel, isPaired, update.release) {
+        pendingReleases(update, BuildConfig.VERSION_CODE).firstOrNull { it.label == releaseLabel }
+            ?: watchChangelogSections(isPaired).firstNotNullOfOrNull { section ->
+                section.releases.firstOrNull { it.label == releaseLabel }
+            }
     }
     Box(Modifier.fillMaxSize().background(Aw.Bg)) {
         AwLazyColumn(topPadding = 30.dp, bottomPadding = 44.dp, spacing = 7.dp) {

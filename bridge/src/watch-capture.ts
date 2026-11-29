@@ -45,7 +45,27 @@ export const MAX_CAPTURE_TOTAL_BYTES = 4_500_000;
 export const MAX_CAPTURE_CHUNKS = 10;
 export const MAX_PENDING_CAPTURES = 4;
 export const PENDING_CAPTURE_TTL_MS = 120_000;
-export const MAX_SAVED_CAPTURES = 100;
+export const MAX_SAVED_CAPTURES = 200;
+/** One message carries at most this many captures; the chat shows that many pictures for a message. */
+export const MAX_CAPTURE_ATTACHMENTS = 15;
+export const HELD_CAPTURE_TTL_MS = 60 * 60_000;
+export const MAX_HELD_CAPTURES = 40;
+
+/** A saved capture waiting for the upload that sends it together with others. */
+export type HeldCapture = {
+  captureId: string;
+  filename: string;
+  savedPath: string;
+  byteLength: number;
+  mediaType: WatchCaptureMediaType;
+  sha256: string;
+  buildCode?: number;
+  screen?: string;
+  textSize?: string;
+  width?: number;
+  height?: number;
+  durationMs?: number;
+};
 
 export type WatchCaptureMediaType = "image/png" | "image/jpeg" | "video/mp4";
 
@@ -145,6 +165,7 @@ export class WatchCaptureAssembler {
   private indexLoad?: Promise<void>;
   private records: WatchCaptureRecord[] = [];
   private readonly legacySizes = new Map<string, number>();
+  private readonly heldCaptures = new Map<string, HeldCapture & { heldAt: number }>();
 
   constructor(
     private readonly dir: string,
@@ -242,11 +263,56 @@ export class WatchCaptureAssembler {
     }
   }
 
+  hold(capture: HeldCapture): void {
+    const nowMs = this.now();
+    this.heldCaptures.delete(capture.captureId);
+    this.heldCaptures.set(capture.captureId, { ...capture, heldAt: nowMs });
+    for (const [id, entry] of this.heldCaptures) {
+      if (nowMs - entry.heldAt > HELD_CAPTURE_TTL_MS || this.heldCaptures.size > MAX_HELD_CAPTURES) this.heldCaptures.delete(id);
+    }
+  }
+
+  /** The held captures for [ids], in that order. Fails as a whole if any of them is gone. */
+  async held(ids: readonly string[]): Promise<HeldCapture[]> {
+    const nowMs = this.now();
+    const found: HeldCapture[] = [];
+    for (const id of ids) {
+      const entry = this.heldCaptures.get(id);
+      const file = entry && nowMs - entry.heldAt <= HELD_CAPTURE_TTL_MS ? await lstat(entry.savedPath).catch(() => null) : null;
+      if (!entry || !file?.isFile() || file.size !== entry.byteLength) {
+        throw new Error("An earlier attachment is no longer on the Mac. Nothing was sent; send again.");
+      }
+      found.push(entry);
+    }
+    return found;
+  }
+
+  release(ids: readonly string[]): void {
+    for (const id of ids) this.heldCaptures.delete(id);
+  }
+
   async recordDelivery(input: WatchCaptureDeliveryInput): Promise<WatchCaptureRecord> {
-    if (!CAPTURE_FILENAME_RE.test(input.filename) || !/^[a-f0-9]{64}$/u.test(input.sha256)) {
+    return (await this.recordDeliveries([input]))[0]!;
+  }
+
+  /** Records every capture of one message; a repeated delivery of the same request replaces its earlier records. */
+  async recordDeliveries(inputs: readonly WatchCaptureDeliveryInput[]): Promise<WatchCaptureRecord[]> {
+    if (inputs.some(input => !CAPTURE_FILENAME_RE.test(input.filename) || !/^[a-f0-9]{64}$/u.test(input.sha256))) {
       throw new Error("Invalid capture delivery metadata");
     }
     await this.ensureIndexLoaded();
+    const records = inputs.map(input => this.deliveryRecord(input));
+    this.records = this.records.filter(r => !records.some(record =>
+      (r.threadId === record.threadId && r.requestId === record.requestId) || r.imageId === record.imageId));
+    this.records.push(...records);
+    if (this.records.length > this.maxSaved) {
+      this.records = this.records.slice(-this.maxSaved);
+    }
+    await this.saveIndex();
+    return records;
+  }
+
+  private deliveryRecord(input: WatchCaptureDeliveryInput): WatchCaptureRecord {
     const imageId =
       "t3-image:" +
       createHash("sha256")
@@ -267,12 +333,6 @@ export class WatchCaptureAssembler {
       textHash,
       createdAt: this.now(),
     };
-    this.records = this.records.filter(r => !(r.threadId === input.threadId && r.requestId === input.requestId) && r.imageId !== imageId);
-    this.records.push(record);
-    if (this.records.length > this.maxSaved) {
-      this.records = this.records.slice(-this.maxSaved);
-    }
-    await this.saveIndex();
     return record;
   }
 
@@ -330,7 +390,7 @@ export class WatchCaptureAssembler {
         const existing = message.images ?? [];
         const merged: ChatImage[] = [...existing];
         for (const img of matched) {
-          if (merged.length >= 4) break;
+          if (merged.length >= MAX_CAPTURE_ATTACHMENTS) break;
           if (!merged.some(e => e.id === img.id)) merged.push(img);
         }
         if (merged.length === existing.length) return message;

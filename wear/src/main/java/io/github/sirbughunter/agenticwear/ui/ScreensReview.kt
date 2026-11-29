@@ -645,7 +645,7 @@ private fun SendChoice(title: String, subtitle: String, icon: androidx.compose.u
  * runs on, because T3 Code does not let the Watch change a running chat's model.
  */
 @Composable
-private fun BoxScope.T3ModelDialog(
+internal fun BoxScope.T3ModelDialog(
     targetId: String?, targetTitle: String,
     catalog: io.github.sirbughunter.agenticwear.model.T3Catalog?,
     current: io.github.sirbughunter.agenticwear.model.T3Choice?,

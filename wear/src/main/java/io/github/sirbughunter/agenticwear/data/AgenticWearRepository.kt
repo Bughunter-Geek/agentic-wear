@@ -724,6 +724,11 @@ class AgenticWearRepository(private val context: Context, private val relay: Rel
         followUpAction: FollowUpAction,
         beforeSendPart: (Boolean) -> Unit,
         onProgress: (Int, Int) -> Unit = { _, _ -> },
+        t3Selection: io.github.sirbughunter.agenticwear.model.T3Choice? = null,
+        /** Kept on the Mac until a later capture names it; nothing is delivered by this upload. */
+        hold: Boolean = false,
+        /** Held captures that arrive in the same message, before this one. */
+        attachmentIds: List<String> = emptyList(),
     ): WatchCaptureReplyResult = WatchCaptureReplies.withUploadLane {
         try {
             if (audioBytes != null) {
@@ -758,6 +763,10 @@ class AgenticWearRepository(private val context: Context, private val relay: Rel
                         .put("durationMs", durationMs)
                     fields.put("threadId", threadId ?: JSONObject.NULL)
                     if (followUpAction != FollowUpAction.DEFAULT) fields.put("followUpAction", followUpAction.wireValue)
+                    if (isLast && hold) fields.put("hold", true)
+                    if (isLast && attachmentIds.isNotEmpty()) fields.put("attachmentIds", org.json.JSONArray(attachmentIds))
+                    if (isLast && t3Selection != null && threadId?.startsWith("t3:") == true)
+                        fields.put("t3Selection", PayloadCodec.captureSelectionJson(t3Selection))
                     val cleanNote = noteText?.trim()?.takeIf(String::isNotBlank)
                     if (isLast && cleanNote != null) fields.put("noteText", cleanNote)
                     if (isLast && dictation != null && dictation.pairBinding == pairing.binding && preferences.dictationTraceSupported &&
@@ -791,7 +800,8 @@ class AgenticWearRepository(private val context: Context, private val relay: Rel
                         } else check(outcome.ack) { "Missing capture chunk acknowledgement" }
                     } catch (error: Exception) {
                         if (error is CancellationException) throw error
-                        if (isLast && attempted) throw UnconfirmedWatchCapture(error)
+                        // A held capture delivers nothing, so a lost reply leaves nothing unconfirmed.
+                        if (isLast && attempted && !hold) throw UnconfirmedWatchCapture(error)
                         throw error
                     }
                 }
@@ -1036,6 +1046,7 @@ class AgenticWearRepository(private val context: Context, private val relay: Rel
         preferences.watchCaptureDefaultThreadTitle = null
         preferences.dictationConsentSupported = false
         preferences.dictationTraceSupported = false
+        preferences.captureAttachmentLimit = 1
         DictationTraceLog.clear()
     }
 
@@ -1206,6 +1217,9 @@ class AgenticWearRepository(private val context: Context, private val relay: Rel
                                 ?.optBoolean("destinationConsent") == true
                             preferences.dictationTraceSupported = payload.optJSONObject("dictationTrace")
                                 ?.let { it.optInt("protocolVersion") == 1 && it.optBoolean("supported") } == true
+                            // Older bridges reject "hold" and "attachmentIds": send several captures only when advertised.
+                            preferences.captureAttachmentLimit = payload.optJSONObject("captureBundle")
+                                ?.takeIf { it.optInt("protocolVersion") == 1 }?.optInt("maxAttachments", 1) ?: 1
                             // A full snapshot without a T3 catalog means T3 offers nothing right now.
                             preferences.t3Catalog = PayloadCodec.decodeT3Catalog(payload.optJSONObject("t3Catalog"))
                         }

@@ -31,10 +31,12 @@ class ChangelogTest {
     @Test fun testerNotesRequireTheOwnerArtifactAndAPairing() {
         val unpaired = watchChangelogSections(isPaired = false)
         val paired = watchChangelogSections(isPaired = true)
-        val testerSections = paired.dropLast(1)
+        val testerSections = paired.dropLast(2)
 
-        assertEquals(unpaired, paired.takeLast(1))
-        assertTrue(unpaired.single().releases.all { it.buildCode == null })
+        assertEquals(listOf("Public Beta releases", "Public Alpha releases"), unpaired.map { it.title })
+        assertEquals(unpaired, paired.takeLast(2))
+        assertEquals(listOf(423, 404, 399, 394), unpaired.first().releases.map { it.buildCode })
+        assertTrue(unpaired.last().releases.all { it.buildCode == null })
         assertEquals(BuildConfig.OWNER_CHANGELOG_INCLUDED, testerSections.isNotEmpty())
         if (BuildConfig.PUBLIC_TRACK) assertEquals(unpaired, paired)
     }
@@ -64,17 +66,16 @@ class ChangelogTest {
     }
 
     @Test fun publicChangelogShowsPublicReleasesOnly() {
-        val publicHistory = watchChangelogSections(isPaired = false).single().releases
+        val publicHistory = watchChangelogSections(isPaired = false).last().releases
         val versions = publicHistory.map { it.versionName }
-        assertEquals(listOf("2.0.0-beta.1", "0.6.39-alpha"), versions.take(2))
-        assertTrue(publicHistory.first().matchesInstalled("2.0.0-beta.1", 999))
+        assertEquals("0.6.39-alpha", versions.first())
         assertEquals("0.1.6", versions.last())
         assertTrue(publicHistory.all { it.buildCode == null })
         assertTrue(publicHistory.single { it.versionName == "0.6.38-alpha" }.matchesInstalled("0.6.38-alpha", 120))
     }
 
     @Test fun headlinesIncludeAllFeaturesAndFixOnlyReleasesKeepTheirHighlights() {
-        val releases = watchChangelogSections(isPaired = false).single().releases
+        val releases = watchChangelogSections(isPaired = false).last().releases
         val liveChats = releases.single { it.versionName == "0.4.0-alpha" }
         assertEquals(listOf("Live chats on the Watch", "Voice revisions", "Voice replies", "Steer supported turns"),
             liveChats.headlineItems.map { it.title })

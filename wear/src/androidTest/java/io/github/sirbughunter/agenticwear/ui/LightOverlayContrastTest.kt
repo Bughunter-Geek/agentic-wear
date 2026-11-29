@@ -36,7 +36,7 @@ class LightOverlayContrastTest {
                     WatchCaptureOverlay(
                         state = WearUiState(), feedbackCaptureMode = true,
                         onDotAngleChanged = {}, onPrepareVoiceNote = {},
-                        onUploadCapture = { _, _, _, _, _, _, _, _ -> error("Unexpected capture") },
+                        onUploadCapture = { _, _, _, _, _, _, _, _, _, _ -> error("Unexpected capture") },
                     )
                 }
             }

@@ -1,5 +1,17 @@
 # Agentic Wear changelog
 
+## 2.0 Beta 2 pre-release · Watch build 423
+
+A pre-release for trying new features before they reach everyone. The Watch updater keeps offering build 404.
+
+- **Several captures in one message.** Tap **+** beside a screenshot or clip to take more. Up to 15 arrive together in local and T3 Code chats. Dot and browser chats still take one. Needs Mac companion 0.4.2.
+- **Change model from a capture.** Pick the model and effort for a T3 Code chat before you send. Needs Mac companion 0.4.2.
+- **Glass read-aloud chip.** It floats over the chat, tinted to match each theme, with the text behind it softly blurred.
+- **Skip from the chip.** **⏮** and **⏭** move by paragraph and list point, and **⏮** also reaches earlier messages in the same reply. Hold **⏮** to restart the message.
+- **Reading stays with you.** The chat follows the sentence being read, and swiping the chip away keeps the rest of that turn quiet.
+- **Speed meter vibrations.** Feel a tick as you drag through the reading speeds, with a stronger one at 0.5×, 1×, 1.5×, 2× and 3×.
+- **Updates describe themselves.** The update row names the build on offer, and updates that include notes list them before you install.
+
 ## 2.0 Beta 1 hotfix 2 · Watch build 404
 
 I was a bit too in love with my own app, so I didn't notice how unintuitive it felt to have no clear sign that your agent is working on a reply. That sign is back, and it looks better than before.

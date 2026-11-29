@@ -161,6 +161,11 @@ class AppPreferences internal constructor(private val prefs: SharedPreferences, 
         get() = prefs.getBoolean("read_turn_updates", false)
         set(value) = prefs.edit { putBoolean("read_turn_updates", value) }
 
+    /** How many captures one message may carry through the paired Mac (advertised in its session snapshot); else one. */
+    var captureAttachmentLimit: Int
+        get() = prefs.getInt("capture_attachment_limit", 1).coerceIn(1, 15)
+        set(value) = prefs.edit { putInt("capture_attachment_limit", value.coerceIn(1, 15)) }
+
     var dictationConsentSupported: Boolean
         get() = prefs.getBoolean("dictation_consent_supported", false)
         set(value) = prefs.edit { putBoolean("dictation_consent_supported", value) }

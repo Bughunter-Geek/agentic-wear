@@ -479,8 +479,11 @@ internal fun ChatScreen(
     val density = LocalDensity.current
     val readingTop = with(density) { 42.dp.toPx() } // AwLazyColumn's top fade/time region
     val readingBottom = with(density) { CHAT_PLAYER_CLEARANCE.toPx() } // Reply + pill + breathing room
+    // The reader's scroll count when the current sentence was brought into view.
+    val readingFocusInputs = remember(displayThreadId) { intArrayOf(0) }
     LaunchedEffect(displayThreadId, activeReading,
         readingFocusEpoch, readAloudMessage?.id, glideEnabled) {
+        readingFocusInputs[0] = scrollIntent.inputs
         val reading = activeReading ?: return@LaunchedEffect
         if (readAloudMessage != null) return@LaunchedEffect
         val sentence = reading.sentence ?: return@LaunchedEffect
@@ -491,16 +494,34 @@ internal fun ChatScreen(
             readingFollow.focus(listState, reading.messageId, row, sentence, readingTop, readingBottom, animate = glideEnabled)
         }
     }
+    // New or longer messages, a folding turn and the Thinking bubble all move the spoken sentence. Once the chat has
+    // settled, bring it back, unless you have scrolled since it was last shown; a finger or crown always wins.
+    LaunchedEffect(displayThreadId, messages, work.showActivity, activeReading?.messageId) {
+        val reading = activeReading ?: return@LaunchedEffect
+        val sentence = reading.sentence ?: return@LaunchedEffect
+        val messageIndex = messages.indexOfFirst { it.id == reading.messageId }
+        if (readAloudMessage != null || messageIndex < 0) return@LaunchedEffect
+        val row = 1 + (if (state.sendNotice != null) 1 else 0) + messageIndex
+        for (settle in longArrayOf(120L, 360L, 520L)) {
+            delay(settle)
+            if (scrollIntent.inputs != readingFocusInputs[0]) return@LaunchedEffect
+            if (listState.isScrollInProgress) continue
+            val hidden = listState.layoutInfo.visibleItemsInfo.none { it.index == row } ||
+                readingFollow.isHidden(reading.messageId, sentence, readingTop, readingBottom) == true
+            if (hidden) readingFollow.focus(listState, reading.messageId, row, sentence, readingTop, readingBottom, animate = glideEnabled)
+        }
+    }
 
     Box(Modifier.fillMaxSize().background(Aw.Bg)) {
         val replyClearance = awEdgeButtonHeight() + 5.dp
         val listBottom by animateDpAsState(if (activeReading != null) CHAT_PLAYER_CLEARANCE else if (hasActionablePermission) 40.dp else replyClearance,
             tween(if (glideEnabled) 320 else 0, easing = AwEase), label = "chat bottom")
         val markdownCache = remember(displayThreadId) { ChatMarkdownCache() }
+        val chatBackdrop = rememberChatBackdrop()
         CompositionLocalProvider(LocalReadAloudFollow provides readingFollow, LocalChatMarkdownCache provides markdownCache) {
         AwLazyColumn(state = listState, focus = historyFocus, topPadding = 30.dp, bottomPadding = listBottom, spacing = 0.dp,
             contentAlpha = latestJump::opacity,
-            modifier = Modifier.onGloballyPositioned { readingFollow.viewport = it }.nestedScroll(userScrollObserver).onPreRotaryScrollEvent {
+            modifier = Modifier.recordBackdrop(chatBackdrop).onGloballyPositioned { readingFollow.viewport = it }.nestedScroll(userScrollObserver).onPreRotaryScrollEvent {
                 // Runs before the rotary animation starts; a simultaneous message update
                 // must not cancel the first crown event while following was still enabled.
                 scrollIntent.userInput(it.verticalScrollPixels)
@@ -857,10 +878,12 @@ internal fun ChatScreen(
             Modifier.align(Alignment.BottomCenter).padding(bottom = if (hasActionablePermission) 14.dp else if (state.speakingMessageId != null) 96.dp else 56.dp))
 
         val speaking = messages.firstOrNull { it.id == state.speakingMessageId }?.takeUnless { hasActionablePermission }
+        SideEffect { chatBackdrop.active = speaking != null }
         key(displayThreadId) {
             // Let the conversation make room before drawing the player over the outgoing bubble.
             ReadAloudPill(readAloudPlayback, readAloudControls.speed, messageId = speaking?.id?.takeIf { listBottom >= CHAT_PLAYER_CLEARANCE },
-                onOpen = { readAloudMessage = speaking },
+                messages = messages, onOpen = { readAloudMessage = speaking },
+                onSkip = { readFrom(it.messageId, it.script, it.sentence) },
                 onRestart = {
                     readAloudPlayback.value?.let { pb ->
                         val fresh = (speakingMessage ?: speaking)?.let(::readAloudScriptOf)?.takeIf { it.size > 0 } ?: pb.script
@@ -868,7 +891,7 @@ internal fun ChatScreen(
                     }
                 },
                 onStop = onStopReadAloud,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 58.dp))
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 58.dp - CHIP_SHADOW_ROOM), backdrop = chatBackdrop)
         }
 
         // The Reply action steps aside (rather than vanishing) while a permission waits for a decision.

@@ -53,7 +53,9 @@ data class T3Project(val id: String, val title: String)
  * Models a new T3 Code chat can start on, as reported by the bridge from T3's own model list, plus the projects it
  * can start in ([projects] is empty when an older bridge reports only its default project's [projectTitle]).
  */
-data class T3Catalog(val providers: List<T3Provider>, val projectTitle: String?, val projects: List<T3Project> = emptyList())
+data class T3Catalog(val providers: List<T3Provider>, val projectTitle: String?, val projects: List<T3Project> = emptyList(),
+    /** The bridge accepts a model choice with a screen capture. */
+    val captureSelection: Boolean = false)
 
 /**
  * The model chosen for a new T3 chat, or for switching an existing T3 chat when [threadId] is set.

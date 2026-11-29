@@ -261,6 +261,8 @@ internal fun SettingsScreen(
                     Text("Installed $installedVersion · build ${BuildConfig.VERSION_CODE}",
                         style = AwType.Micro, textAlign = TextAlign.Center)
                     UpdateRow(state.appUpdate, state.privateTestUpdates, onUpdate)
+                    val coming = pendingReleases(state.appUpdate, BuildConfig.VERSION_CODE)
+                    if (coming.isNotEmpty()) UpdateNotesCard(coming)
                     if (privateControls) AwToggleRow("Private channel", privateChannelSummary(state.privateTestUpdates), state.privateTestUpdates, onPrivateTestUpdates)
                     SettingsGroupRow(Icons.Rounded.AutoAwesome, "What's new", "See recent improvements ✨") { onOpenPage(WearScreen.SETTINGS_CHANGELOG) }
                 }
@@ -445,6 +447,17 @@ private fun OrbSwatches(selected: LiveVoiceColour, onPick: (LiveVoiceColour) -> 
     }
 }
 
+/** Names the offered build wherever one is known, so an update is never a surprise. */
+internal fun updateRowTitle(stage: UpdateStage, offeredBuild: Int?): String = when (stage) {
+    UpdateStage.IDLE -> "Check for updates"
+    UpdateStage.CHECKING -> "Checking for updates…"
+    UpdateStage.AVAILABLE -> offeredBuild?.let { "Build $it available" } ?: "Update available"
+    UpdateStage.DOWNLOADING -> offeredBuild?.let { "Downloading build $it" } ?: "Downloading update…"
+    UpdateStage.READY -> offeredBuild?.let { "Install build $it" } ?: "Install update"
+    UpdateStage.CURRENT -> "You're up to date"
+    UpdateStage.ERROR -> "Update unavailable"
+}
+
 @Composable
 private fun UpdateRow(update: UpdateUiState, privateSelected: Boolean, onClick: () -> Unit) {
     if (!update.enabled) {
@@ -460,15 +473,8 @@ private fun UpdateRow(update: UpdateUiState, privateSelected: Boolean, onClick: 
     val release = update.release?.versionName?.takeIf { it.isNotBlank() }?.let {
         displayVersionLabel(it, channel, isPrivate = BuildConfig.ALLOW_PRIVATE_UPDATES && privateSelected)
     } ?: channel
-    val title = when (update.stage) {
-        UpdateStage.IDLE -> "Check for updates"
-        UpdateStage.CHECKING -> "Checking for updates…"
-        UpdateStage.AVAILABLE -> "Update available"
-        UpdateStage.DOWNLOADING -> "Downloading update…"
-        UpdateStage.READY -> "Install update"
-        UpdateStage.CURRENT -> "Check for updates"
-        UpdateStage.ERROR -> "Update unavailable"
-    }
+    val offered = update.release?.versionCode
+    val title = updateRowTitle(update.stage, offered)
     val subtitle = when (update.stage) {
         UpdateStage.IDLE -> if (BuildConfig.ALLOW_PRIVATE_UPDATES) "Signed updates · switching stays available"
             else "Signed ${BuildConfig.RELEASE_CHANNEL.lowercase()} builds · public updates only"
@@ -476,7 +482,7 @@ private fun UpdateRow(update: UpdateUiState, privateSelected: Boolean, onClick: 
         UpdateStage.AVAILABLE -> "$release · tap to download and install"
         UpdateStage.DOWNLOADING -> if (update.progress > 0) "${update.progress}% · tap to cancel" else "Starting download · tap to cancel"
         UpdateStage.READY -> "$release · ${update.message ?: "Tap to open the system installer"}"
-        UpdateStage.CURRENT -> if (BuildConfig.ALLOW_PRIVATE_UPDATES) "No newer $channel build · tap to check again" else "Up to date · tap to check again"
+        UpdateStage.CURRENT -> "Build ${BuildConfig.VERSION_CODE} is the newest${if (BuildConfig.ALLOW_PRIVATE_UPDATES) " $channel build" else ""} · tap to check again"
         UpdateStage.ERROR -> "${update.message ?: "Could not check"} · tap to retry"
     }
     val (icon, tint) = when (update.stage) {

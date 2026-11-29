@@ -12,7 +12,7 @@ Record the watch model, Wear OS/Android version, app version and versionCode, Ma
 
 Choose a published release, open its source tag and work in a separate directory. The [Beta 1 hotfix release](https://github.com/Bughunter-Geek/agentic-wear/releases/tag/v2.0.0-beta.1.hotfix.2) contains the matching source and downloads.
 
-Follow that checkout's setup instructions. If your Mac companion is older than 0.4.1, update it before the Watch. If you already use 0.4.1, update just the Watch. Rebuilding and reinstalling the bridge service changes which checkout it runs, so inspect its status and do not leave two bridge instances running unintentionally.
+Follow that checkout's setup instructions. If your Mac companion is older than the one named for that release, update it before the Watch. Rebuilding and reinstalling the bridge service changes which checkout it runs, so inspect its status and do not leave two bridge instances running unintentionally.
 
 ## Install or update the watch
 

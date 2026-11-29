@@ -357,7 +357,7 @@ private fun AgenticWearAppContent(
                     loadImage = viewModel::loadChatImage,
                     loadVideo = viewModel::loadChatVideo,
                     onToggleReadAloud = viewModel::toggleReadAloudPause,
-                    onStopReadAloud = viewModel::stopReadAloud,
+                    onStopReadAloud = viewModel::dismissReadAloud,
                     readAloudPlayback = viewModel.readAloudPlayback.collectAsState(),
                     readAloudControls = ReadAloudControls(
                         speed = state.readAloudSpeed,
@@ -387,6 +387,12 @@ private fun AgenticWearAppContent(
                     onOpenChat = viewModel::openSession,
                 )
                 WearScreen.SETTINGS_CHANGELOG -> ChangelogScreen(
+                    update = state.appUpdate,
+                    onUpdateStatus = {
+                        if (state.appUpdate.stage in setOf(UpdateStage.AVAILABLE, UpdateStage.DOWNLOADING, UpdateStage.READY))
+                            viewModel.navigate(WearScreen.SETTINGS_UPDATES)
+                        else viewModel.refreshUpdateStatus()
+                    },
                     versionLabel = displayVersionLabel(BuildConfig.VERSION_NAME),
                     isPaired = state.isPaired && !state.demo,
                     browse = changelog,
@@ -398,6 +404,7 @@ private fun AgenticWearAppContent(
                     onOpenFeedback = { viewModel.navigate(WearScreen.SETTINGS_FEEDBACK) },
                 )
                 WearScreen.SETTINGS_CHANGELOG_RELEASE -> ChangelogReleaseScreen(
+                    update = state.appUpdate,
                     releaseLabel = changelog.selectedRelease,
                     isPaired = state.isPaired && !state.demo,
                     onBack = { viewModel.navigate(WearScreen.SETTINGS_CHANGELOG) },
@@ -437,7 +444,8 @@ private fun AgenticWearAppContent(
                     onPrepareFeedbackVoiceNote = viewModel::prepareCaptureVoiceNote,
                     onSaveFeedbackToMac = { media, screen, note ->
                         viewModel.uploadWatchCapture(media, null, screen, note, null,
-                            io.github.sirbughunter.agenticwear.model.FollowUpAction.DEFAULT, {}, { _, _ -> }).map { Unit }
+                            io.github.sirbughunter.agenticwear.model.FollowUpAction.DEFAULT,
+                            null, CaptureBundle(), {}, { _, _ -> }).map { Unit }
                     },
                     onSubmitPublicFeedback = { note, screen, masked, media -> viewModel.submitPublicFeedback(note, screen, masked, media) },
                     onUpdate = viewModel::onUpdateAction,

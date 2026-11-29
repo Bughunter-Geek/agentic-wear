@@ -42,6 +42,8 @@ internal data class CapturedWatchMedia(
     val preview: ImageBitmap?,
     val captureId: String = UUID.randomUUID().toString(),
     val privacyMasked: Boolean = false,
+    /** The screen it was taken on, for the message that carries it. */
+    val screenLabel: String? = null,
 ) {
     fun cleanup() {
         runCatching { file.delete() }

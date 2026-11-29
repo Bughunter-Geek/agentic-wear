@@ -44,8 +44,19 @@ export const watchPayloadSchema = z.discriminatedUnion("kind", [
     version: z.literal(1),
     kind: z.literal("watch.capture.upload"),
     followUpAction: followUpActionSchema.optional(),
+    /** T3 chats only: switch the chat to this model just before the capture is delivered (final chunk). */
+    t3Selection: z.object({
+      serviceTier: z.enum(["default", "priority"]).optional(),
+      runtimeMode: z.enum(["approval-required", "auto-accept-edits", "auto", "full-access"]).optional(),
+      instanceId: safeId,
+      model: safeModel,
+      effort: reasoningEffort.optional(),
+    }).strict().optional(),
     requestId: safeId,
     captureId: safeId,
+    /** Several captures in one message: earlier ones are uploaded with hold, the final upload names them. */
+    hold: z.literal(true).optional(),
+    attachmentIds: z.array(safeId).min(1).max(14).optional(),
     chunkIndex: z.number().int().min(0).max(9),
     chunkCount: z.number().int().min(1).max(10),
     mediaType: z.enum(["image/png", "image/jpeg", "video/mp4"]),

@@ -2,6 +2,10 @@
 
 Talk to your coding agents from a Wear OS watch. Send a message, hear the reply and see when an agent needs a decision.
 
+## Agentic Wear 2.0 Beta 2 pre-release
+
+This tag is a pre-release: Watch 2.0.0-beta.2 (build 423) with Mac companion and Chrome receiver 0.4.2. [What’s new](CHANGELOG.md) · [Download the pre-release](https://github.com/Bughunter-Geek/agentic-wear/releases/tag/v2.0.0-beta.2.pre.1) · [Stable release](https://github.com/Bughunter-Geek/agentic-wear/releases/tag/v2.0.0-beta.1.hotfix.2)
+
 ## Agentic Wear 2.0 Beta 1
 
 Beta 1 brings T3 Code provider switching, spoken draft editing, a read-aloud player, screenshots and clips, new themes, and improvements to message delivery and battery use. Match Watch 2.0.0-beta.1 (build 404) with Mac companion and Chrome receiver 0.4.1. [Full changelog](CHANGELOG.md) · [Download the Beta 1 hotfix](https://github.com/Bughunter-Geek/agentic-wear/releases/tag/v2.0.0-beta.1.hotfix.2)
