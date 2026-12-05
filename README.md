@@ -1,10 +1,12 @@
 # Agentic Wear
 
-Talk to your coding agents from a Wear OS watch. Send a message, hear the reply and see when an agent needs a decision.
+**Chat with Codex, Claude and Gemini from your Wear OS smartwatch.** Agentic Wear brings AI coding agents to your wrist, including Claude and Gemini/Antigravity through T3 Code. Send a message, hear the reply and see when an agent needs a decision.
+
+An independent, open-source Wear OS app for your own coding agents, tested on Pixel Watch 3. The current public beta requires an awake Apple-silicon Mac companion; see the setup guide below.
 
 ## Agentic Wear 2.0 Beta 1
 
-Beta 1 brings T3 Code provider switching, spoken draft editing, a read-aloud player, screenshots and clips, new themes, and improvements to message delivery and battery use. Match Watch 2.0.0-beta.1 (build 404) with Mac companion and Chrome receiver 0.4.1. [Full changelog](CHANGELOG.md) · [Download the Beta 1 hotfix](https://github.com/Bughunter-Geek/agentic-wear/releases/tag/v2.0.0-beta.1.hotfix.2)
+Beta 1 brings T3 Code provider switching between supported Codex, Claude and Gemini/Antigravity models, spoken draft editing, a read-aloud player, screenshots and clips, new themes, and improvements to message delivery and battery use. Match Watch 2.0.0-beta.1 (build 404) with Mac companion and Chrome receiver 0.4.1. [Full changelog](CHANGELOG.md) · [Download the Beta 1 hotfix](https://github.com/Bughunter-Geek/agentic-wear/releases/tag/v2.0.0-beta.1.hotfix.2)
 
 I’ve tested these changes daily over several weeks on my Mac and Pixel Watch 3. **The full 2.0 setup has not been tested from scratch.** Pairing takes a little more work than installing a typical app. Ask your own coding agent to walk through setup with you. The first time you send a question from your wrist and feel your agent’s reply arrive, it feels a little like magic. [Setup notes and recommended speech models](docs/alpha-preview-status.md)
 
